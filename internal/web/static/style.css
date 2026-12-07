@@ -1106,6 +1106,25 @@ nav.sub {
 	min-width: 0;
 }
 
+/* Sort switch next to the heading. It takes the place and the type of the
+   "sorted by latest activity" label in the design, but is a pair of links so
+   that the reader can change the order without JavaScript. The current order
+   is marked like the current page in the main nav. */
+.sort {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 6px;
+}
+
+.sort a.on {
+	color: var(--ink);
+	text-decoration: underline;
+	text-decoration-color: var(--accent);
+	text-decoration-thickness: 2px;
+	text-underline-offset: 4px;
+}
+
 .pagination {
 	display: flex;
 	align-items: center;
@@ -3206,7 +3225,14 @@ nav.sub {
 		padding-right: 16px;
 	}
 
+	/* The mobile design has no heading, but the sort switch stays, in its own
+	   row above the list. */
 	.front-page .pagehead {
+		margin-bottom: 0;
+		padding: 10px 0 6px;
+	}
+
+	.front-page .pagehead .pt {
 		display: none;
 	}
 

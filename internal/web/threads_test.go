@@ -143,7 +143,7 @@ func TestCreateThreadRendersAndStoresBody(t *testing.T) {
 		t.Fatalf("create status = %d, want %d", response.Code, http.StatusSeeOther)
 	}
 
-	threads, err := server.db.ListThreads(context.Background(), alice.ID, 10, 0)
+	threads, err := server.db.ListThreads(context.Background(), alice.ID, 10, 0, db.ThreadOrderActive)
 	if err != nil || len(threads) != 1 {
 		t.Fatalf("ListThreads: threads = %v, err = %v", threads, err)
 	}
@@ -537,6 +537,55 @@ func TestFrontPagePagination(t *testing.T) {
 	}
 }
 
+func TestFrontPageTopSortKeepsSortInPageLinks(t *testing.T) {
+	server := newTestServer(t)
+	alice := createTestUser(t, server, "alice", false)
+	cookie := signIn(t, server, alice)
+	base := time.Unix(1_700_000_000, 0).UTC()
+
+	for i := 0; i < threadsPerPage+1; i++ {
+		createThreadDirect(t, server, alice, fmt.Sprintf("Thread %02d", i), "", "body", base.Add(time.Duration(i)*time.Minute))
+	}
+	// A score this high lifts the oldest thread to the top of the top order,
+	// above the newest thread, and pushes the second-oldest to page 2.
+	if _, err := server.db.Exec("UPDATE threads SET score = 100 WHERE title = 'Thread 00'"); err != nil {
+		t.Fatalf("raise score: %v", err)
+	}
+
+	first := doRequest(t, server, http.MethodGet, "/?sort=top", nil, cookie, "")
+	body := first.Body.String()
+	if first.Code != http.StatusOK {
+		t.Fatalf("top page status = %d", first.Code)
+	}
+	if !strings.Contains(body, `href="/?page=2&amp;sort=top"`) || !strings.Contains(body, "next ›") {
+		t.Error("top page has no next-page link that keeps the sort")
+	}
+	if strings.Index(body, "Thread 00") > strings.Index(body, "Thread 30") {
+		t.Error("top page does not put the high-score thread above the newest threads")
+	}
+	if !strings.Contains(body, `class="label on" href="/?sort=top"`) || strings.Contains(body, `class="label on" href="/"`) {
+		t.Error("top page does not mark top as the current order")
+	}
+
+	second := doRequest(t, server, http.MethodGet, "/?page=2&sort=top", nil, cookie, "")
+	body = second.Body.String()
+	if !strings.Contains(body, "Thread 01") || strings.Contains(body, "Thread 00") {
+		t.Error("second page of the top order does not hold the threads left off the first")
+	}
+	if !strings.Contains(body, `href="/?page=1&amp;sort=top"`) || !strings.Contains(body, "‹ previous") {
+		t.Error("second page of the top order has no previous-page link that keeps the sort")
+	}
+
+	unknown := doRequest(t, server, http.MethodGet, "/?sort=new", nil, cookie, "")
+	body = unknown.Body.String()
+	if !strings.Contains(body, `class="label on" href="/"`) || strings.Contains(body, `class="label on" href="/?sort=top"`) {
+		t.Error("an unknown sort does not fall back to the active order")
+	}
+	if strings.Index(body, "Thread 30") > strings.Index(body, "Thread 29") {
+		t.Error("an unknown sort does not use the active order")
+	}
+}
+
 func TestFrontPageShowsDeletedUser(t *testing.T) {
 	server := newTestServer(t)
 	alice := createTestUser(t, server, "alice", false)
@@ -927,7 +976,7 @@ func TestCreateThreadStoresHeadingIDs(t *testing.T) {
 		t.Fatalf("create status = %d, want %d", response.Code, http.StatusSeeOther)
 	}
 
-	threads, err := server.db.ListThreads(context.Background(), alice.ID, 10, 0)
+	threads, err := server.db.ListThreads(context.Background(), alice.ID, 10, 0, db.ThreadOrderActive)
 	if err != nil || len(threads) != 1 {
 		t.Fatalf("ListThreads: threads = %v, err = %v", threads, err)
 	}

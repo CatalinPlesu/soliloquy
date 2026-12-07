@@ -212,7 +212,7 @@ func TestThreadReadsMigrationBackfillsUnreadSince(t *testing.T) {
 		t.Errorf("unread_since = %d, want the migration time (at least %d)", unreadSince, startedAt)
 	}
 
-	threads, err := database.ListThreads(ctx, 1, 10, 0)
+	threads, err := database.ListThreads(ctx, 1, 10, 0, ThreadOrderActive)
 	if err != nil {
 		t.Fatalf("ListThreads: %v", err)
 	}

@@ -59,6 +59,9 @@ type indexPageData struct {
 	HasNext    bool
 	PrevPage   int
 	NextPage   int
+	// SortTop is set when the page is in the top order. The active order is
+	// the default and has no URL parameter, so there is no field for it.
+	SortTop bool
 }
 
 type threadPageData struct {
@@ -112,7 +115,15 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		totalPages = 1
 	}
 
-	threads, err := s.db.ListThreads(r.Context(), viewerID, threadsPerPage+1, (page-1)*threadsPerPage)
+	// Only the exact value "top" selects the top order. Anything else,
+	// including a missing parameter, gives the default active order.
+	sortTop := r.URL.Query().Get("sort") == "top"
+	order := db.ThreadOrderActive
+	if sortTop {
+		order = db.ThreadOrderTop
+	}
+
+	threads, err := s.db.ListThreads(r.Context(), viewerID, threadsPerPage+1, (page-1)*threadsPerPage, order)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -140,6 +151,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		HasNext:    hasNext,
 		PrevPage:   page - 1,
 		NextPage:   page + 1,
+		SortTop:    sortTop,
 	}
 	data.Visitor = user == nil
 	s.render(w, "index", data)

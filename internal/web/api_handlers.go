@@ -67,8 +67,8 @@ func (s *Server) handleAPIThreads(w http.ResponseWriter, r *http.Request) {
 	page := threadPageNumber(r)
 
 	// viewer 0 keeps the query from computing a "voted" value, which the API
-	// does not expose.
-	threads, err := s.db.ListThreads(r.Context(), 0, threadsPerPage+1, (page-1)*threadsPerPage)
+	// does not expose. The API lists by activity only.
+	threads, err := s.db.ListThreads(r.Context(), 0, threadsPerPage+1, (page-1)*threadsPerPage, db.ThreadOrderActive)
 	if err != nil {
 		s.apiServerError(w, err)
 		return

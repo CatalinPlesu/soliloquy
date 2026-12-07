@@ -23,6 +23,8 @@ threads should be comfortable to write and to read.
 - Notifications outside the forum: desktop alerts in the browser, and phone
   pushes through [ntfy](https://ntfy.sh/).
 - Markdown, upvotes, emoji reactions, @mentions, full-text search and dark mode.
+  The front page can sort threads by recent activity or by top, which lets
+  heavily upvoted threads rise above newer ones.
 - Drafts. Text you have not posted yet stays in your browser, so a closed tab
   or a failed post does not lose it.
 - One Go binary and one SQLite file, taking up 5 MB of RAM, to make Sam Altman livid.
@@ -156,7 +158,8 @@ log in.
 
 The forum has a small read-only JSON API:
 
-- `/api/threads?page=N` lists threads in front page order, 30 per page. The
+- `/api/threads?page=N` lists threads by most recent activity, which is the
+  front page's default order, 30 per page. The
   response has `threads`, `page` and `has_next`.
 - `/api/threads/{id}` returns one thread, with its body as Markdown (`body`)
   and as sanitized HTML (`body_html`), and its comments as a nested tree. Each

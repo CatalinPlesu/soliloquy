@@ -171,7 +171,7 @@ func TestThreadReadsCascadeOnUserDelete(t *testing.T) {
 func listThreadsByID(t *testing.T, database *DB, viewerID int64) map[int64]Thread {
 	t.Helper()
 
-	threads, err := database.ListThreads(context.Background(), viewerID, 10, 0)
+	threads, err := database.ListThreads(context.Background(), viewerID, 10, 0, ThreadOrderActive)
 	if err != nil {
 		t.Fatalf("ListThreads(%d): %v", viewerID, err)
 	}

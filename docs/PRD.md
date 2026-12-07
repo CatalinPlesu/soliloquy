@@ -83,9 +83,27 @@ threads must be comfortable to write and to read.
   domain name shows next to the title.
 - The front page is a single flat list of threads. There are no categories and
   no tags.
-- The front page sorts threads by most recent activity: the newest comment, or
-  the thread creation time if the thread has no comments. Votes do not change
-  the order. They only show as a number.
+- The front page has two orders, chosen by a small switch next to the
+  heading. The choice is part of the page address (`?sort=top`), so a link or
+  a bookmark keeps it, and so do the links to other pages. It is not
+  remembered per member: the front page opens in the active order until the
+  member picks top again.
+  - Active (the default) sorts by most recent activity: the newest comment, or
+    the thread creation time if the thread has no comments.
+  - Top sorts by `rank = position + 20 × log2(score + P)`, highest first.
+    Newer threads win ties. This lets a thread with many upvotes rise above
+    newer threads with few.
+    - `position` is the number of threads and comments, deleted ones
+      included, posted before the thread. Time on this order is counted in
+      posts, not hours, so a quiet forum changes slowly and a busy one fast.
+    - `P` is the average score of the 30 newest threads, at least 1. Each
+      doubling of `score + P` is worth 20 posts. When members vote a lot, `P`
+      is large and a few votes move a thread only a little.
+    - A new post does not change the order of the threads that exist. Threads
+      posted after it start one post higher.
+  - Page 2 of top can repeat or skip a thread when posts or votes arrive
+    between two page loads.
+  - Under active, a vote changes only the number shown next to a thread.
 - Each row shows the title, author, score, comment count and last activity time.
 - The front page shows 30 threads per page.
 
@@ -342,7 +360,6 @@ Flags or environment variables:
 - Changing usernames.
 - General rate limiting (only login throttling is in scope).
 - Disabling a whole invite subtree in one action.
-- Vote-based ranking of the front page.
 - Running more than one instance.
 - Unlimited uses or links that never expire.
 - Editing a link after it is created.
