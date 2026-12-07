@@ -107,8 +107,14 @@ func TestDeleteAccountRemovesPrivateDataAndKeepsContent(t *testing.T) {
 	if err := database.SetAbout(ctx, bob.ID, "bob's **about** text"); err != nil {
 		t.Fatalf("set bob about: %v", err)
 	}
+	if err := database.SavePushSubscription(ctx, bob.ID, "https://push.example/bob", "key", "secret", true, now); err != nil {
+		t.Fatalf("subscribe bob: %v", err)
+	}
 	if err := database.SetAbout(ctx, alice.ID, "alice's about text"); err != nil {
 		t.Fatalf("set alice about: %v", err)
+	}
+	if err := database.SavePushSubscription(ctx, alice.ID, "https://push.example/alice", "key", "secret", false, now); err != nil {
+		t.Fatalf("subscribe alice: %v", err)
 	}
 
 	usedInvite := "used-invite"
@@ -140,6 +146,7 @@ func TestDeleteAccountRemovesPrivateDataAndKeepsContent(t *testing.T) {
 	assertCount(t, database, `SELECT COUNT(*) FROM sessions WHERE user_id = ?`, bob.ID, 0)
 	assertCount(t, database, `SELECT COUNT(*) FROM notifications WHERE recipient_id = ?`, bob.ID, 0)
 	assertCount(t, database, `SELECT COUNT(*) FROM thread_follows WHERE user_id = ?`, bob.ID, 0)
+	assertCount(t, database, `SELECT COUNT(*) FROM push_subscriptions WHERE user_id = ?`, bob.ID, 0)
 	assertCount(t, database, `SELECT COUNT(*) FROM invites WHERE created_by = ? AND use_count = 0`, bob.ID, 0)
 	assertCount(t, database, `SELECT COUNT(*) FROM password_resets WHERE user_id = ? AND used_at IS NULL`, bob.ID, 0)
 
@@ -161,6 +168,7 @@ func TestDeleteAccountRemovesPrivateDataAndKeepsContent(t *testing.T) {
 	if kept.About != "alice's about text" {
 		t.Errorf("alice about = %q, want it unchanged", kept.About)
 	}
+	assertCount(t, database, `SELECT COUNT(*) FROM push_subscriptions WHERE user_id = ?`, alice.ID, 1)
 
 	// A save that raced the deletion cannot put the text back.
 	if err := database.SetAbout(ctx, bob.ID, "late save"); err != nil {

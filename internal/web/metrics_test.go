@@ -259,6 +259,8 @@ func TestMetricsCounterSeriesStartAtZero(t *testing.T) {
 		`soliloquy_outbound_deliveries_total{result="success",target="discord"} 0`,
 		`soliloquy_outbound_deliveries_total{result="failure",target="ntfy"} 0`,
 		`soliloquy_outbound_deliveries_total{result="success",target="ntfy"} 0`,
+		`soliloquy_outbound_deliveries_total{result="failure",target="webpush"} 0`,
+		`soliloquy_outbound_deliveries_total{result="success",target="webpush"} 0`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("metrics missing pre-initialised series %q", want)

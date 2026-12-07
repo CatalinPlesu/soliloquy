@@ -219,9 +219,11 @@ A notification about a comment links to the page of that comment, on every
 channel. A mention in a thread body links to the thread.
 
 Users can also receive their notifications through a personal RSS feed,
-desktop alerts in the browser (while a forum tab is open), and ntfy pushes.
-Followed-thread notifications use the same channels. ntfy can also send a
-push for each new thread, if the user turns it on.
+Web Push to the browser, and ntfy pushes. Web Push works with the forum
+closed and is set up per browser on the account page; it replaces the earlier
+desktop alerts, which needed an open forum tab. Followed-thread notifications
+use the same channels. Web Push and ntfy can also send a push for each new
+thread, if the user turns it on for that channel.
 
 ### 3.8 Search
 

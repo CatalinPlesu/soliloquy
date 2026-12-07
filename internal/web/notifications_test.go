@@ -600,27 +600,8 @@ func TestNewCommentPublishesLiveUpdates(t *testing.T) {
 
 	select {
 	case event := <-badges:
-		if event.Name != "notification" {
-			t.Fatalf("first user event name = %q, want notification", event.Name)
-		}
-		var payload notificationEvent
-		if err := json.Unmarshal(event.Data, &payload); err != nil {
-			t.Fatalf("decode notification event: %v", err)
-		}
-		if payload.Text != "bob commented on your thread Thread" {
-			t.Errorf("notification text = %q", payload.Text)
-		}
-		if payload.URL != commentPagePath(commentID) {
-			t.Errorf("notification URL = %q", payload.URL)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("no notification event was published")
-	}
-
-	select {
-	case event := <-badges:
 		if event.Name != "badge" {
-			t.Fatalf("badge event name = %q, want badge", event.Name)
+			t.Fatalf("first user event name = %q, want badge", event.Name)
 		}
 		var payload badgeEvent
 		if err := json.Unmarshal(event.Data, &payload); err != nil {
@@ -1027,7 +1008,11 @@ func assertNoThreadEvent(t *testing.T, events <-chan hub.Event) {
 	}
 }
 
-func TestNotificationEventsCarryTextAndURL(t *testing.T) {
+// TestCommentReplyAndMentionUpdateBadge checks that each kind of
+// notification reaches its recipient's live badge and nobody else's: a
+// top-level comment notifies the thread's author, a reply the parent
+// comment's author, and a mention in a thread body its author.
+func TestCommentReplyAndMentionUpdateBadge(t *testing.T) {
 	server := newTestServer(t)
 	alice := createTestUser(t, server, "alice", false)
 	bob := createTestUser(t, server, "bob", false)
@@ -1049,11 +1034,11 @@ func TestNotificationEventsCarryTextAndURL(t *testing.T) {
 		t.Fatalf("comment status = %d, want %d", response.Code, http.StatusSeeOther)
 	}
 	rootID := anchorPublicID(t, response.Header().Get("Location"))
-	assertNotificationEvent(t, aliceEvents, "bob commented on your thread A thread", commentPagePath(rootID))
+	assertBadgeEvent(t, aliceEvents, 1)
 
 	select {
 	case event := <-bobEvents:
-		t.Fatalf("bob got a notification event for his own comment: %+v", event)
+		t.Fatalf("bob got a badge event for his own comment: %+v", event)
 	default:
 	}
 
@@ -1064,10 +1049,10 @@ func TestNotificationEventsCarryTextAndURL(t *testing.T) {
 	if response.Code != http.StatusSeeOther {
 		t.Fatalf("reply status = %d, want %d", response.Code, http.StatusSeeOther)
 	}
-	replyID := anchorPublicID(t, response.Header().Get("Location"))
-	assertNotificationEvent(t, bobEvents, "alice replied to you in A thread", commentPagePath(replyID))
+	assertBadgeEvent(t, bobEvents, 1)
 
-	// A mention in a thread body has no comment, so it links to the thread.
+	// A mention in a thread body has no comment, so it notifies the
+	// thread's author a second time.
 	response = postForm(t, server, "/threads", url.Values{
 		"title": {"Mention thread"},
 		"body":  {"hello @alice"},
@@ -1075,38 +1060,27 @@ func TestNotificationEventsCarryTextAndURL(t *testing.T) {
 	if response.Code != http.StatusSeeOther {
 		t.Fatalf("create thread status = %d, want %d", response.Code, http.StatusSeeOther)
 	}
-	mentionThreadID := strings.TrimPrefix(response.Header().Get("Location"), "/threads/")
-	assertNotificationEvent(t, aliceEvents, "bob mentioned you in Mention thread", threadPath(mentionThreadID))
+	assertBadgeEvent(t, aliceEvents, 2)
 }
 
-func assertNotificationEvent(t *testing.T, events <-chan hub.Event, wantText, wantURL string) {
+// assertBadgeEvent reads the next badge event on events and checks its count.
+func assertBadgeEvent(t *testing.T, events <-chan hub.Event, wantCount int64) {
 	t.Helper()
 
-	// Badge events share the user topic, so step over them until the
-	// notification arrives.
-	for {
-		select {
-		case event := <-events:
-			if event.Name == "badge" {
-				continue
-			}
-			if event.Name != "notification" {
-				t.Fatalf("event name = %q, want notification", event.Name)
-			}
-			var payload notificationEvent
-			if err := json.Unmarshal(event.Data, &payload); err != nil {
-				t.Fatalf("decode notification event: %v", err)
-			}
-			if payload.Text != wantText {
-				t.Errorf("notification text = %q, want %q", payload.Text, wantText)
-			}
-			if payload.URL != wantURL {
-				t.Errorf("notification URL = %q, want %q", payload.URL, wantURL)
-			}
-			return
-		case <-time.After(time.Second):
-			t.Fatal("no notification event was published")
+	select {
+	case event := <-events:
+		if event.Name != "badge" {
+			t.Fatalf("event name = %q, want badge", event.Name)
 		}
+		var payload badgeEvent
+		if err := json.Unmarshal(event.Data, &payload); err != nil {
+			t.Fatalf("decode badge event: %v", err)
+		}
+		if payload.Count != wantCount {
+			t.Errorf("badge count = %d, want %d", payload.Count, wantCount)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no badge event was published")
 	}
 }
 

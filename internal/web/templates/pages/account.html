@@ -76,22 +76,28 @@
 				</div>
 			</section>
 
-			<section id="notifications" class="card" aria-labelledby="notifications-heading">
+			<section id="notifications" class="card" aria-labelledby="notifications-heading" data-web-push-key="{{.WebPushPublicKey}}">
 				<div class="card-h">
 					<h2 id="notifications-heading">notifications</h2>
 					<p>Alerts for replies to you, comments on your threads and mentions. The bell in the header always shows them.</p>
 				</div>
 				<div class="sub">
 					<div class="sub-h">
-						<h3>desktop alerts</h3>
+						<h3>push to this browser</h3>
 						<span class="where">this browser only</span>
 						<span class="sp"></span>
-						<span class="pill" role="status" data-desktop-alerts-status hidden></span>
+						<span class="pill" role="status" data-push-status hidden></span>
 					</div>
-					<p class="help">A system alert for replies, mentions and followed threads while the forum is open in a background tab.</p>
+					<p class="help">A system notification for each reply, mention or comment on a followed thread, even when the forum is not open.</p>
 					<div class="row">
-						<button class="btn" type="button" data-desktop-alerts hidden>turn on desktop alerts</button>
+						<button class="btn" type="button" data-push hidden>turn on push</button>
 					</div>
+					<fieldset class="checks" data-push-threads hidden>
+						<legend>push to this browser for</legend>
+						<label><input type="checkbox" data-push-threads-checkbox> new threads</label>
+					</fieldset>
+					<p class="help" data-push-home-screen-hint hidden>On an iPhone or iPad, add the forum to the home screen and open it from there to get push.</p>
+					<p class="err" role="alert" data-push-error hidden>Push could not be changed. Try again, or check whether the browser blocks notifications.</p>
 				</div>
 				<div class="sub">
 					<div class="sub-h">

@@ -35,6 +35,7 @@ const (
 	metricsResultThrottled = "throttled"
 	metricsTargetNtfy      = "ntfy"
 	metricsTargetDiscord   = "discord"
+	metricsTargetWebPush   = "webpush"
 )
 
 // metrics is the private Prometheus registry of one Server. Every server owns
@@ -83,7 +84,7 @@ func newMetrics(database *db.DB, dbPath string) *metrics {
 	for _, result := range []string{metricsResultSuccess, metricsResultFailure, metricsResultThrottled} {
 		m.logins.WithLabelValues(result).Add(0)
 	}
-	for _, target := range []string{metricsTargetNtfy, metricsTargetDiscord} {
+	for _, target := range []string{metricsTargetNtfy, metricsTargetDiscord, metricsTargetWebPush} {
 		for _, result := range []string{metricsResultSuccess, metricsResultFailure} {
 			m.deliveries.WithLabelValues(target, result).Add(0)
 		}

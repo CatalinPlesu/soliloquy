@@ -2162,86 +2162,283 @@ if (document.querySelector(".comment-page .ctx") && !window.location.hash) {
 	}
 }
 
-// Desktop alerts for personal notifications. The preference is per browser,
-// so it lives in localStorage rather than the account record.
-const desktopAlertsKey = "desktop-alerts";
+// Web Push for personal notifications. The on/off state is the browser's
+// real push subscription, so it is read from the PushManager and never from
+// storage. Only the 'new threads' choice is kept in localStorage: the server
+// stores it with the subscription but has no way to show it per browser, so
+// this browser sends it again whenever it subscribes or changes it.
+const pushThreadsKey = "push-threads";
 
-function desktopAlertsEnabled() {
+function pushThreadsEnabled() {
 	try {
-		return window.localStorage.getItem(desktopAlertsKey) === "on";
+		return window.localStorage.getItem(pushThreadsKey) === "on";
 	} catch (error) {
 		return false;
 	}
 }
 
-function setDesktopAlertsEnabled(enabled) {
+function setPushThreadsEnabled(enabled) {
 	try {
 		if (enabled) {
-			window.localStorage.setItem(desktopAlertsKey, "on");
+			window.localStorage.setItem(pushThreadsKey, "on");
 		} else {
-			window.localStorage.removeItem(desktopAlertsKey);
+			window.localStorage.removeItem(pushThreadsKey);
 		}
 	} catch (error) {
-		// Storage is unavailable; leave alerts off.
+		// Storage is unavailable; leave the choice off.
 	}
 }
 
-// desktopAlertsActive is the effective state: the browser preference is on
-// and the browser still grants permission. Stored "on" alone is not enough,
-// because permission can return to "default", and the button should then ask
-// for it again instead of switching alerts off.
-function desktopAlertsActive() {
-	return (
-		desktopAlertsEnabled() &&
-		"Notification" in window &&
-		Notification.permission === "granted"
-	);
+// urlBase64ToUint8Array converts the base64url VAPID key the page carries
+// into the bytes pushManager.subscribe takes. The key is unpadded, and atob
+// only reads the standard alphabet.
+function urlBase64ToUint8Array(value) {
+	const padded = value + "=".repeat((4 - (value.length % 4)) % 4);
+	const base64 = padded.replace(/-/g, "+").replace(/_/g, "/");
+	const raw = window.atob(base64);
+	const bytes = new Uint8Array(raw.length);
+	for (let i = 0; i < raw.length; i++) {
+		bytes[i] = raw.charCodeAt(i);
+	}
+	return bytes;
 }
 
-// Account page: the button requests permission from the click, because
-// browsers only show the prompt for a user gesture.
-const desktopAlertsButton = document.querySelector("[data-desktop-alerts]");
-const desktopAlertsStatus = document.querySelector("[data-desktop-alerts-status]");
-if (desktopAlertsButton && desktopAlertsStatus) {
-	const supported = "Notification" in window;
+const pushSection = document.querySelector("[data-web-push-key]");
+const pushButton = document.querySelector("[data-push]");
+const pushStatus = document.querySelector("[data-push-status]");
+const pushThreads = document.querySelector("[data-push-threads]");
+const pushThreadsCheckbox = document.querySelector("[data-push-threads-checkbox]");
+const pushHomeScreenHint = document.querySelector("[data-push-home-screen-hint]");
+const pushError = document.querySelector("[data-push-error]");
+const logoutForm = document.querySelector('form[action="/logout"]');
+if (pushSection && pushButton && pushStatus && pushThreads && pushThreadsCheckbox && pushHomeScreenHint && pushError) {
+	const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+	// iPadOS reports itself as a Mac with a touch screen.
+	const iOSDevice = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+	const standalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+	// Safari on iPhone and iPad shows pushes only when the forum runs from
+	// the home screen, so the section explains that instead of offering a
+	// button that cannot work.
+	const needsHomeScreen = iOSDevice && !standalone;
+	let subscription = null;
+	// saved is true once the server has stored the browser's subscription for
+	// the signed-in member. The browser keeps its subscription across logins,
+	// so its existence alone says nothing about who the server will push to.
+	let saved = false;
+	// busy is true while a request is running, so the button and the
+	// checkbox stay disabled and two changes cannot overlap.
+	let busy = false;
+	// operation is the promise of the push operation that is running: the
+	// page-load discovery of the browser's subscription, or a button or
+	// checkbox request. Logout waits for it before it cleans up.
+	let operation = Promise.resolve();
 
-	const updateDesktopAlerts = () => {
-		const enabled = desktopAlertsActive();
-		desktopAlertsStatus.hidden = false;
-		desktopAlertsStatus.classList.toggle("on", enabled);
-		if (!supported) {
-			desktopAlertsStatus.textContent = "not supported";
-			desktopAlertsButton.hidden = true;
+	const updatePush = () => {
+		pushHomeScreenHint.hidden = !needsHomeScreen;
+		pushStatus.hidden = false;
+		if (!supported || needsHomeScreen) {
+			pushStatus.textContent = "not supported";
+			pushStatus.classList.remove("on");
+			pushButton.hidden = true;
+			pushThreads.hidden = true;
 			return;
 		}
 
-		desktopAlertsButton.hidden = false;
-		desktopAlertsButton.textContent = enabled ? "turn off" : "turn on";
+		pushButton.hidden = false;
+		pushButton.disabled = busy;
+		pushThreadsCheckbox.disabled = busy;
+		pushThreads.hidden = !subscription;
+		if (subscription) {
+			pushStatus.textContent = saved ? "on" : "off";
+			pushStatus.classList.toggle("on", saved);
+			pushButton.textContent = "turn off";
+			pushThreadsCheckbox.checked = pushThreadsEnabled();
+			return;
+		}
+
+		pushStatus.classList.remove("on");
 		if (Notification.permission === "denied") {
-			desktopAlertsStatus.textContent = "blocked by the browser";
-			desktopAlertsButton.disabled = true;
+			pushStatus.textContent = "blocked by the browser";
+			pushButton.disabled = true;
 			return;
 		}
-
-		desktopAlertsStatus.textContent = enabled ? "on" : "off";
-		desktopAlertsButton.disabled = false;
+		pushStatus.textContent = "off";
+		pushButton.textContent = "turn on push";
 	};
 
-	desktopAlertsButton.addEventListener("click", async () => {
-		if (desktopAlertsActive()) {
-			setDesktopAlertsEnabled(false);
-			updateDesktopAlerts();
-			return;
+	// postPush sends body to a push endpoint and reports whether the server
+	// accepted it. Only a 200 with {"ok":true} counts: the server answers
+	// anything else with an error status, and a session that has expired
+	// turns the request into a followed redirect to the login page, which
+	// is a 200 with HTML.
+	const postPush = async (path, body) => {
+		let data = null;
+		try {
+			const response = await fetch(path, {
+				method: "POST",
+				headers: { "Content-Type": "application/json", Accept: "application/json" },
+				credentials: "same-origin",
+				body: JSON.stringify(body),
+			});
+			if (response.status === 200) {
+				data = await response.json();
+			}
+		} catch (error) {
+			// A failed request or a body that is not JSON is a failure.
 		}
+		return data !== null && data.ok === true;
+	};
 
-		const permission = await Notification.requestPermission();
-		if (permission === "granted") {
-			setDesktopAlertsEnabled(true);
-		}
-		updateDesktopAlerts();
+	// keyToBase64 turns the bytes of a subscription key into the text the
+	// server stores. Both keys are short (65 and 16 bytes).
+	const keyToBase64 = (key) => {
+		const bytes = new Uint8Array(key);
+		return window.btoa(String.fromCharCode(...bytes));
+	};
+
+	// saveSubscription posts the browser's subscription with the 'new
+	// threads' choice. The server upserts by endpoint, which is how the
+	// checkbox changes an existing subscription and how the subscription
+	// is moved to whoever is signed in now.
+	const saveSubscription = async (target, threads) =>
+		postPush("/account/push/subscribe", {
+			endpoint: target.endpoint,
+			keys: {
+				p256dh: keyToBase64(target.getKey("p256dh")),
+				auth: keyToBase64(target.getKey("auth")),
+			},
+			threads,
+		});
+
+	pushButton.addEventListener("click", () => {
+		operation = (async () => {
+			busy = true;
+			pushError.hidden = true;
+			updatePush();
+			let newSubscription = null;
+			try {
+				if (subscription) {
+					const endpoint = subscription.endpoint;
+					await subscription.unsubscribe();
+					// The browser is unsubscribed from here on, but the page
+					// keeps the subscription until the server has removed its
+					// row too, so a failed removal leaves "turn off" to retry
+					// it with. Unsubscribing again a subscription the browser
+					// already dropped resolves without an error.
+					if (!(await postPush("/account/push/unsubscribe", { endpoint }))) {
+						throw new Error("unsubscribe failed");
+					}
+					subscription = null;
+					saved = false;
+				} else {
+					await Notification.requestPermission();
+					await navigator.serviceWorker.register("/sw.js");
+					const registration = await navigator.serviceWorker.ready;
+					newSubscription = await registration.pushManager.subscribe({
+						userVisibleOnly: true,
+						applicationServerKey: urlBase64ToUint8Array(pushSection.dataset.webPushKey),
+					});
+					if (!(await saveSubscription(newSubscription, pushThreadsEnabled()))) {
+						throw new Error("subscribe failed");
+					}
+					subscription = newSubscription;
+					saved = true;
+				}
+			} catch (error) {
+				// A subscription the server does not know about would show as
+				// 'on' but never push, so it is removed again. When turning off
+				// fails before the browser unsubscribes, the subscription still
+				// exists and the page keeps offering to turn it off.
+				pushError.hidden = false;
+				if (newSubscription) {
+					await newSubscription.unsubscribe();
+				}
+			} finally {
+				// The rollback above can throw, and the controls must come
+				// back whatever happened.
+				busy = false;
+				updatePush();
+			}
+		})();
 	});
 
-	updateDesktopAlerts();
+	pushThreadsCheckbox.addEventListener("change", () => {
+		operation = (async () => {
+			const threads = pushThreadsCheckbox.checked;
+			busy = true;
+			pushError.hidden = true;
+			updatePush();
+			setPushThreadsEnabled(threads);
+			try {
+				if (!(await saveSubscription(subscription, threads))) {
+					throw new Error("subscribe failed");
+				}
+			} catch (error) {
+				// The server kept the old value, so the stored choice goes back
+				// to it.
+				setPushThreadsEnabled(!threads);
+				pushError.hidden = false;
+			} finally {
+				busy = false;
+				updatePush();
+			}
+		})();
+	});
+
+	// Logging out removes the server's row for this browser first. The
+	// browser keeps its subscription across sessions, so without this the
+	// next member to sign in here would have their pushes sent through, and
+	// the old one's row would stay until the server cleaned it up. The
+	// cleanup first waits for the operation that is running, because a
+	// subscription found or created by it must be removed as well, but it
+	// never waits longer than two seconds: the logout proceeds whatever
+	// happens, and form.submit() skips this listener so it cannot run
+	// twice.
+	if (logoutForm) {
+		logoutForm.addEventListener("submit", async (event) => {
+			event.preventDefault();
+			const cleanup = async () => {
+				// allSettled is used because an operation whose rollback
+				// failed still ends with a subscription to remove.
+				await Promise.allSettled([operation]);
+				if (!subscription) {
+					return;
+				}
+				try {
+					const endpoint = subscription.endpoint;
+					await subscription.unsubscribe();
+					await postPush("/account/push/unsubscribe", { endpoint });
+				} catch (error) {
+					// Nothing here can stop the logout.
+				}
+			};
+			const limit = new Promise((resolve) => window.setTimeout(resolve, 2000));
+			await Promise.race([cleanup(), limit]);
+			logoutForm.submit();
+		});
+	}
+
+	// A browser that already has a subscription sends it again, so the row
+	// belongs to the member who is signed in now, and a row the server has
+	// removed (the push service expired it, or another session removed it)
+	// is recreated. Push is shown as on only once that succeeds.
+	operation = (async () => {
+		busy = true;
+		updatePush();
+		const registration = supported ? await navigator.serviceWorker.getRegistration() : null;
+		if (registration) {
+			subscription = await registration.pushManager.getSubscription();
+		}
+		if (subscription) {
+			if (await saveSubscription(subscription, pushThreadsEnabled())) {
+				saved = true;
+			} else {
+				pushError.hidden = false;
+			}
+		}
+		busy = false;
+		updatePush();
+	})();
 }
 
 // addEditedMarker adds the 'edited' note after the given element (or at the
@@ -2316,22 +2513,6 @@ if (eventsURL && "EventSource" in window) {
 		if (liveIndicator) {
 			liveIndicator.hidden = true;
 		}
-	});
-
-	stream.addEventListener("notification", (event) => {
-		if (!desktopAlertsActive() || !document.hidden) {
-			return;
-		}
-
-		const data = JSON.parse(event.data);
-		// One fixed tag means several open tabs show a single alert.
-		const alert = new Notification(data.text, { tag: "soliloquy-notification" });
-		alert.onclick = () => {
-			// Reuse the forum tab instead of opening another one.
-			window.focus();
-			window.location.href = data.url;
-			alert.close();
-		};
 	});
 
 	stream.addEventListener("badge", (event) => {

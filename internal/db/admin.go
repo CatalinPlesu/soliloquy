@@ -8,8 +8,9 @@ import (
 )
 
 // DeleteAccount soft-deletes a user's account and removes the private data
-// that should not outlive it: sessions, notifications, password resets and
-// unused invites, plus the push URL, feed token and profile text. Invite links with uses
+// that should not outlive it: sessions, notifications, password resets,
+// Web Push subscriptions and unused invites, plus the push URL, feed token
+// and profile text. Invite links with uses
 // are revoked instead of removed, so the people they brought in stay listed.
 // Threads, comments and votes stay so the forum keeps its history. The row stays, which also keeps
 // the username reserved and lets content show "[deleted user]".
@@ -67,6 +68,9 @@ func (db *DB) DeleteAccount(ctx context.Context, userID int64, now time.Time) er
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM thread_follows WHERE user_id = ?`, userID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM push_subscriptions WHERE user_id = ?`, userID); err != nil {
 		return err
 	}
 	if err := closeInvites(ctx, tx, "created_by = ?", []any{userID}, now.Unix(), false); err != nil {

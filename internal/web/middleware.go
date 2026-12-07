@@ -80,9 +80,13 @@ func (s *Server) originCheck(next http.Handler) http.Handler {
 // login, sign-up and, when the forum is public, the read-only pages.
 func (s *Server) loadUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Static assets and the favicon must be available on the login page
-		// and to logged-out visitors.
-		if strings.HasPrefix(r.URL.Path, "/static/") || r.URL.Path == "/favicon.ico" {
+		// Static assets, the favicon, the service worker and the manifest
+		// must be available on the login page and to logged-out visitors.
+		// The service worker in particular must never answer with a
+		// redirect: the browser refuses a redirected script, so a member
+		// who is signed out could otherwise never get an updated one.
+		if strings.HasPrefix(r.URL.Path, "/static/") || r.URL.Path == "/favicon.ico" ||
+			r.URL.Path == serviceWorkerPath || r.URL.Path == manifestPath {
 			next.ServeHTTP(w, r)
 			return
 		}

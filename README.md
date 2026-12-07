@@ -20,8 +20,8 @@ threads should be comfortable to write and to read.
 - RSS feeds for new threads, all new comments and your own notifications, with
   a secret link per member so feeds work on a private forum.
 - A small read-only JSON API for threads and comments.
-- Notifications outside the forum: desktop alerts in the browser, and phone
-  pushes through [ntfy](https://ntfy.sh/).
+- Notifications outside the forum: Web Push to the browser, on desktop and on
+  phones, and phone pushes through [ntfy](https://ntfy.sh/).
 - Markdown, upvotes, emoji reactions, @mentions, full-text search and dark mode.
   The front page can sort threads by recent activity or by top, which lets
   heavily upvoted threads rise above newer ones.
@@ -183,8 +183,10 @@ the other notifications. Following is opt-in: posting a thread or a comment
 never follows it. In the "notifications" section of the account page they can
 also:
 
-- Turn on desktop alerts. The browser shows an alert for each new notification
-  while a forum tab is open in the background. This setting is per browser.
+- Turn on push to the browser (Web Push). The browser shows a notification for
+  each new notification even when the forum is closed, and optionally for each
+  new thread. This setting is per browser. On an iPhone or iPad it works after
+  the forum is added to the home screen. The forum needs `https://` for it.
 - Set an ntfy topic URL (any `https://` server). The forum sends a push for
   each new notification, and optionally for each new thread. A push has the
   author and the thread title, but not the comment text. Anyone who knows the

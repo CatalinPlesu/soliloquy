@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -51,6 +52,7 @@ func TestLayoutHasIconsAndOpenGraphMetadata(t *testing.T) {
 		`<link rel="icon" href="` + faviconURL + `" type="image/svg+xml">`,
 		`<link rel="icon" href="/favicon.ico" sizes="16x16 32x32" type="image/x-icon">`,
 		`<link rel="apple-touch-icon" href="` + appleTouchIconURL + `" sizes="180x180">`,
+		`<link rel="manifest" href="/manifest.webmanifest">`,
 		`<meta property="og:title" content="Home">`,
 		`<meta property="og:site_name" content="` + db.DefaultForumName + `">`,
 		`<meta property="og:type" content="website">`,
@@ -230,4 +232,53 @@ func staticURL(t *testing.T, logical string) string {
 		t.Fatalf("static URL for %q: %v", logical, err)
 	}
 	return url
+}
+
+// The browser fetches the service worker and the manifest without a session
+// and on the login page, and a service worker must live at the root with a
+// JavaScript content type, so both are checked signed out.
+func TestServiceWorkerAndManifestAreServedSignedOut(t *testing.T) {
+	server := newTestServer(t)
+	settings, err := server.db.Settings(context.Background())
+	if err != nil {
+		t.Fatalf("Settings: %v", err)
+	}
+	settings.ForumName = "Quiet Forum"
+	if err := server.db.SetSettings(context.Background(), settings); err != nil {
+		t.Fatalf("SetSettings: %v", err)
+	}
+
+	script := doRequest(t, server, http.MethodGet, "/sw.js", nil, nil, "")
+	if script.Code != http.StatusOK {
+		t.Fatalf("GET /sw.js: status = %d, want %d", script.Code, http.StatusOK)
+	}
+	if got := script.Header().Get("Content-Type"); !strings.Contains(got, "javascript") {
+		t.Errorf("GET /sw.js: Content-Type = %q, want JavaScript", got)
+	}
+	embedded, err := fs.ReadFile(assets, "sw.js")
+	if err != nil {
+		t.Fatalf("read embedded sw.js: %v", err)
+	}
+	if !bytes.Equal(script.Body.Bytes(), embedded) {
+		t.Error("GET /sw.js does not return the embedded script")
+	}
+
+	manifest := doRequest(t, server, http.MethodGet, "/manifest.webmanifest", nil, nil, "")
+	if manifest.Code != http.StatusOK {
+		t.Fatalf("GET /manifest.webmanifest: status = %d, want %d", manifest.Code, http.StatusOK)
+	}
+	if got := manifest.Header().Get("Content-Type"); got != "application/manifest+json" {
+		t.Errorf("GET /manifest.webmanifest: Content-Type = %q, want application/manifest+json", got)
+	}
+	for _, want := range []string{
+		`"name":"Quiet Forum"`,
+		`"short_name":"Quiet Forum"`,
+		`"start_url":"/"`,
+		`"display":"standalone"`,
+		`"src":"` + staticURL(t, "apple-touch-icon.png") + `"`,
+	} {
+		if !strings.Contains(manifest.Body.String(), want) {
+			t.Errorf("manifest does not contain %q", want)
+		}
+	}
 }

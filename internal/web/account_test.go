@@ -45,7 +45,8 @@ func TestAccountPageShowsDetails(t *testing.T) {
 		`action="/password"`,
 		`action="/account/delete"`,
 		`data-confirm-username="bob"`,
-		`data-desktop-alerts`,
+		`data-push`,
+		`data-web-push-key="`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("account page does not contain %q", want)

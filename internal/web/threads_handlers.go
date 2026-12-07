@@ -220,9 +220,11 @@ func (s *Server) handleCreateThread(w http.ResponseWriter, r *http.Request) {
 	s.logNotificationError(err)
 	s.publishBadgeCounts(r.Context(), recipients)
 
-	// Posting to Discord and ntfy must never delay or fail thread creation.
+	// Posting to Discord, ntfy and Web Push must never delay or fail thread
+	// creation.
 	s.goBackground(func() { s.notifyDiscordThread(thread) })
 	s.goBackground(func() { s.notifyNtfyThread(thread) })
+	s.goBackground(func() { s.notifyWebPushThread(thread) })
 
 	s.setDraftPostedCookie(w, r)
 	http.Redirect(w, r, threadPath(thread.PublicID), http.StatusSeeOther)

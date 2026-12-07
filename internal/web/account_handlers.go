@@ -33,6 +33,10 @@ type accountPageData struct {
 	NtfyThreads bool
 	// NtfyTestResult is set after the user sends a test push.
 	NtfyTestResult string
+	// WebPushPublicKey is the VAPID public key the browser needs to
+	// subscribe to Web Push. The script on the page reads it from the
+	// notifications section.
+	WebPushPublicKey string
 }
 
 // ntfyFormValues is what the notifications form submitted. It survives a
@@ -69,16 +73,17 @@ func (s *Server) accountPageData(r *http.Request) (accountPageData, error) {
 	}
 
 	data := accountPageData{
-		PageData:     s.pageData(r, "Account"),
-		Joined:       user.CreatedAt.Format("2006-01-02"),
-		Role:         "user",
-		InvitedBy:    "(root)",
-		InvitedCount: 0,
-		About:        user.About,
-		AboutLength:  utf8.RuneCountInString(user.About),
-		NtfyURL:      user.NtfyURL,
-		NtfyReplies:  user.NtfyReplies,
-		NtfyThreads:  user.NtfyThreads,
+		PageData:         s.pageData(r, "Account"),
+		Joined:           user.CreatedAt.Format("2006-01-02"),
+		Role:             "user",
+		InvitedBy:        "(root)",
+		InvitedCount:     0,
+		About:            user.About,
+		AboutLength:      utf8.RuneCountInString(user.About),
+		NtfyURL:          user.NtfyURL,
+		NtfyReplies:      user.NtfyReplies,
+		NtfyThreads:      user.NtfyThreads,
+		WebPushPublicKey: s.webPushPublicKey,
 	}
 	if user.IsAdmin {
 		data.Role = "admin"

@@ -4,6 +4,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"embed"
 	"fmt"
 	"html/template"
@@ -23,9 +24,10 @@ import (
 	"github.com/skorokithakis/soliloquy/internal/hub"
 	"github.com/skorokithakis/soliloquy/internal/linktitle"
 	"github.com/skorokithakis/soliloquy/internal/ntfy"
+	"github.com/skorokithakis/soliloquy/internal/webpush"
 )
 
-//go:embed templates static
+//go:embed templates static sw.js
 var assets embed.FS
 
 // Server serves the HTML pages and static assets.
@@ -35,17 +37,29 @@ type Server struct {
 	templates       map[string]*template.Template
 	commentTemplate *template.Template
 	static          http.Handler
-	favicon         []byte
-	baseOrigin      string
-	baseHost        string
-	throttle        *auth.Throttle
-	hub             *hub.Hub
-	now             func() time.Time
+	// staticAssets maps the static files to their hashed URLs, for the icon
+	// URLs in the web app manifest.
+	staticAssets *assetSet
+	favicon      []byte
+	baseOrigin   string
+	baseHost     string
+	throttle     *auth.Throttle
+	hub          *hub.Hub
+	now          func() time.Time
 	// webhooks posts new threads to Discord. It is an interface so tests can
 	// replace it and avoid the network.
 	webhooks webhookSender
 	// pushes posts ntfy notifications. It is an interface for the same reason.
 	pushes pushSender
+	// webPushes sends Web Push notifications to browsers. It is an
+	// interface for the same reason. It is built with the VAPID key pair,
+	// because a browser only accepts pushes signed by the key it subscribed
+	// with.
+	webPushes webPushSender
+	// webPushPublicKey is the VAPID public key browsers need to subscribe.
+	// It is public by design; the matching private key signs pushes and
+	// never leaves the database.
+	webPushPublicKey string
 	// titleFetcher fetches page titles for POST /title. Tests set
 	// AllowPrivateAddresses so it can reach httptest servers on 127.0.0.1.
 	titleFetcher *linktitle.Fetcher
@@ -156,22 +170,33 @@ func NewServer(database *db.DB, cfg config.Config) (*Server, error) {
 
 	fileHandler := http.StripPrefix("/static/", http.FileServer(http.FS(staticFS)))
 
+	// VAPID keys are created here rather than at first push so that a server
+	// always has a pair, and so that the account page can show the public key
+	// without reading the settings table on each request.
+	vapid, err := database.EnsureVAPIDKeys(context.Background())
+	if err != nil {
+		return nil, fmt.Errorf("create VAPID keys: %w", err)
+	}
+
 	return &Server{
-		db:              database,
-		cfg:             cfg,
-		templates:       templates,
-		commentTemplate: commentTemplate,
-		static:          cacheHashedStatic(staticAssets, fileHandler),
-		favicon:         favicon,
-		baseOrigin:      base.Scheme + "://" + base.Host,
-		baseHost:        base.Host,
-		throttle:        auth.NewThrottle(),
-		hub:             hub.New(),
-		now:             time.Now,
-		webhooks:        discord.NewClient(),
-		pushes:          ntfy.NewClient(),
-		titleFetcher:    linktitle.NewFetcher(),
-		metrics:         newMetrics(database, cfg.DBPath),
+		db:               database,
+		cfg:              cfg,
+		templates:        templates,
+		commentTemplate:  commentTemplate,
+		static:           cacheHashedStatic(staticAssets, fileHandler),
+		staticAssets:     staticAssets,
+		favicon:          favicon,
+		baseOrigin:       base.Scheme + "://" + base.Host,
+		baseHost:         base.Host,
+		throttle:         auth.NewThrottle(),
+		hub:              hub.New(),
+		now:              time.Now,
+		webhooks:         discord.NewClient(),
+		pushes:           ntfy.NewClient(),
+		webPushes:        webpush.NewClient(vapid.PublicKey, vapid.PrivateKey, base.Scheme+"://"+base.Host),
+		webPushPublicKey: vapid.PublicKey,
+		titleFetcher:     linktitle.NewFetcher(),
+		metrics:          newMetrics(database, cfg.DBPath),
 	}, nil
 }
 
@@ -238,8 +263,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /account/feeds/reset", s.handleResetFeedToken)
 	mux.HandleFunc("POST /account/notifications", s.handleSaveNotificationSettings)
 	mux.HandleFunc("POST /account/notifications/test", s.handleNtfyTest)
+	mux.HandleFunc("POST /account/push/subscribe", s.handlePushSubscribe)
+	mux.HandleFunc("POST /account/push/unsubscribe", s.handlePushUnsubscribe)
 	mux.HandleFunc("GET /events", s.handleEvents)
 	mux.HandleFunc("GET /favicon.ico", s.handleFavicon)
+	mux.HandleFunc("GET "+serviceWorkerPath, s.handleServiceWorker)
+	mux.HandleFunc("GET "+manifestPath, s.handleManifest)
 	mux.Handle("GET /static/", s.static)
 
 	// /metrics is registered on an outer mux so it never goes through

@@ -45,8 +45,8 @@ func notificationPath(threadPublicID string, commentPublicID *string) string {
 }
 
 // notificationText is the one-line message for a personal notification. It is
-// shared by browser desktop alerts and push notifications, so it never
-// includes the comment body.
+// shared by Web Push, ntfy and the live event, so it never includes the
+// comment body.
 func notificationText(notification *db.Notification) string {
 	actor := notification.ActorName()
 	switch notification.Kind {
@@ -167,18 +167,19 @@ func plainText(bodyHTML string) string {
 }
 
 // createNotification creates a notification and pushes it to the recipient's
-// open pages. Every notification goes through here so a new one always
-// reaches the recipient's live stream, not just the unread badge.
+// browsers. Every notification goes through here so a new one always reaches
+// the recipient's live badge and Web Push, not just the unread count.
 func (s *Server) createNotification(ctx context.Context, recipientID, actorID int64, kind string, threadID int64, commentID *int64, now time.Time) (*db.Notification, error) {
 	notification, err := s.db.CreateNotification(ctx, recipientID, actorID, kind, threadID, commentID, now)
 	if err != nil {
 		return nil, err
 	}
-	s.publishNotification(notification)
 	// Pushing must never delay or fail the request that caused the
 	// notification, and the request context may already be gone by the time
-	// the push completes.
+	// the push completes. The ntfy and Web Push pushes are separate so that
+	// one failing does not stop the other.
 	s.goBackground(func() { s.pushNotification(notification) })
+	s.goBackground(func() { s.pushWebNotification(notification) })
 	return notification, nil
 }
 
