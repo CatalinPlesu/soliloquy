@@ -515,7 +515,10 @@ a.btn.pri:hover {
 	font: 13px var(--font-mono);
 }
 
-.sub {
+/* Scoped to the nav element because the account page also uses .sub for its
+   card sections, and unscoped rules here hid them and turned links inside
+   their Markdown previews into 40px flex boxes. */
+nav.sub {
 	display: none;
 }
 
@@ -2294,13 +2297,6 @@ a.btn.pri:hover {
 	flex-direction: column;
 	gap: 12px;
 	padding: 16px 18px;
-	/* The mobile nav's .sub rule gives the element a fixed height and a
-	   mono font; neither belongs to a design card section. */
-	height: auto;
-	align-items: stretch;
-	border-bottom: 0;
-	color: var(--ink);
-	font: inherit;
 }
 
 .account-page .sub > form {
@@ -3705,7 +3701,7 @@ a.btn.pri:hover {
 		order: 4;
 	}
 
-	.sub {
+	nav.sub {
 		display: flex;
 		align-items: center;
 		gap: 18px;
@@ -3716,13 +3712,13 @@ a.btn.pri:hover {
 		font: 13px var(--font-mono);
 	}
 
-	.sub a {
+	nav.sub a {
 		display: flex;
 		align-items: center;
 		height: 40px;
 	}
 
-	.sub a.on {
+	nav.sub a.on {
 		color: var(--ink);
 		box-shadow: inset 0 -2px 0 var(--accent);
 	}
