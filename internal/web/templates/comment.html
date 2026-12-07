@@ -9,7 +9,7 @@
 		{{if .Deleted}}
 		{{if .LoggedIn}}<button class="vote none" type="button" tabindex="-1" aria-hidden="true"></button>{{else}}<span class="vote none" aria-hidden="true"></span>{{end}}
 		<span class="gone">[deleted]</span>
-		<a class="ts" href="/comments/{{.PublicID}}" title="{{.CreatedAtTitle}}">{{.CreatedAt}}</a>
+		<a class="ts" href="/comments/{{.PublicID}}"><time {{.CreatedAtAttrs}}>{{.CreatedAt}}</time></a>
 		{{else}}
 		{{if .CanVote}}
 		<form class="vote-form" method="post" action="/comments/{{.PublicID}}/vote">
@@ -22,7 +22,7 @@
 		{{end}}
 		{{if .AuthorDeleted}}<span class="gone">{{.Author}}</span>{{else if .LoggedIn}}<a class="u" href="/u/{{.AuthorUsername}}">{{.Author}}</a>{{else}}<span class="u">{{.Author}}</span>{{end}}
 		{{if .IsOP}}<span class="op">op</span>{{end}}
-		<a class="ts" href="/comments/{{.PublicID}}" title="{{.CreatedAtTitle}}">{{.CreatedAt}}</a>
+		<a class="ts" href="/comments/{{.PublicID}}"><time {{.CreatedAtAttrs}}>{{.CreatedAt}}</time></a>
 		<span>·</span>
 		<span class="score">{{.ScoreText}}</span>
 		{{if .Edited}}<span>·</span><span data-edited>edited</span>{{end}}

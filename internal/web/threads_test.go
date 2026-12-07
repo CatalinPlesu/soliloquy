@@ -611,6 +611,30 @@ func TestFrontPageShowsReadState(t *testing.T) {
 	}
 }
 
+// The front page shows both the post age and the latest activity, which are
+// different moments once a thread has comments. Each carries its exact time
+// for the title, which app.js turns into the reader's zone.
+func TestFrontPageShowsPostAgeAndExactTimes(t *testing.T) {
+	server := newTestServer(t)
+	base := time.Unix(1_700_000_000, 0).UTC()
+	alice := createTestUser(t, server, "alice", false)
+	thread := createThreadDirect(t, server, alice, "Timed thread", "", "body", base.Add(time.Hour))
+	createCommentDirect(t, server, thread, alice, nil, "reply", base.Add(5*time.Hour))
+	server.now = func() time.Time { return base.Add(7 * time.Hour) }
+
+	// Literal strings, so that a change to the server format breaks the test:
+	// app.js parses datetime and keeps the title as the no-JavaScript fallback.
+	row := frontPageRow(t, doRequest(t, server, http.MethodGet, "/", nil, signIn(t, server, alice), "").Body.String(), "Timed thread")
+	for _, want := range []string{
+		`<time datetime="2023-11-14T23:13:20Z" title="2023-11-14 23:13 UTC">6h ago</time>`,
+		`<time class="act" datetime="2023-11-15T03:13:20Z" title="latest activity 2023-11-15 03:13 UTC" data-time-label="latest activity">2h</time>`,
+	} {
+		if !strings.Contains(row, want) {
+			t.Errorf("front page row does not contain %q", want)
+		}
+	}
+}
+
 // frontPageRow returns the markup of the front-page row whose title is title.
 func frontPageRow(t *testing.T, body, title string) string {
 	t.Helper()
@@ -665,6 +689,21 @@ func TestRelativeTime(t *testing.T) {
 				t.Errorf("relativeTime = %q, want %q", got, test.want)
 			}
 		})
+	}
+}
+
+func TestAgeText(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0).UTC()
+	for _, test := range []struct {
+		when time.Time
+		want string
+	}{
+		{when: now.Add(-10 * time.Second), want: "now"},
+		{when: now.Add(-5 * time.Minute), want: "5m ago"},
+	} {
+		if got := ageText(test.when, now); got != test.want {
+			t.Errorf("ageText(%v) = %q, want %q", test.when, got, test.want)
+		}
 	}
 }
 

@@ -1264,8 +1264,42 @@ document.addEventListener("click", updateQuoteButton);
 
 window.addEventListener("resize", updateQuoteButton);
 
+// localTime writes a moment in the reader's zone as "2026-12-07 15:03 GMT+1",
+// or "GMT" in the UTC zone and "GMT+5:30" where the offset has minutes. The
+// shape follows the server's UTC title, so the two fallbacks differ only in
+// the zone, and a numeric offset cannot be read as a date in another format,
+// as a locale's "03/12/2026" can.
+function localTime(date) {
+	const pad = (number) => String(number).padStart(2, "0");
+	const dateText = date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate());
+	const timeText = pad(date.getHours()) + ":" + pad(date.getMinutes());
+
+	// getTimezoneOffset is minutes to add to local time to get UTC, so it has
+	// the opposite sign of the usual zone notation.
+	const offset = -date.getTimezoneOffset();
+	let zone = "GMT";
+	if (offset !== 0) {
+		const hours = Math.floor(Math.abs(offset) / 60);
+		const minutes = Math.abs(offset) % 60;
+		zone += (offset < 0 ? "-" : "+") + hours + (minutes ? ":" + pad(minutes) : "");
+	}
+	return dateText + " " + timeText + " " + zone;
+}
+
+// localizeTimes replaces the UTC title of every exact time in root with the
+// same moment in the reader's zone. The server renders the UTC title for a
+// page without JavaScript, and data-time-label keeps the context of a time
+// that has one, such as the front page's "latest activity".
+function localizeTimes(root) {
+	root.querySelectorAll("time[datetime]").forEach((element) => {
+		const label = element.dataset.timeLabel ? element.dataset.timeLabel + " " : "";
+		element.title = label + localTime(new Date(element.dateTime));
+	});
+}
+
 // Enable the controls that need JavaScript on every existing comment.
 function enhanceComments(root) {
+	localizeTimes(root);
 	root.querySelectorAll(".tog[hidden]").forEach((toggle) => {
 		toggle.hidden = false;
 	});

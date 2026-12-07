@@ -21,6 +21,7 @@ type searchResultView struct {
 	AuthorUsername string
 	AuthorDeleted  bool
 	Age            string
+	CreatedAtAttrs template.HTMLAttr
 	CommentText    string
 	Snippet        template.HTML
 }
@@ -93,6 +94,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 			AuthorUsername: result.Author,
 			AuthorDeleted:  result.AuthorDeleted,
 			Age:            relativeTime(result.CreatedAt, now),
+			CreatedAtAttrs: timeAttrs(result.CreatedAt, ""),
 			CommentText:    commentsText(result.CommentCount),
 			Snippet:        searchSnippetHTML(result.Snippet),
 		}

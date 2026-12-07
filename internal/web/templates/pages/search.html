@@ -31,13 +31,13 @@
 					{{if .Snippet}}<div class="snip">{{.Snippet}}</div>{{end}}
 					<div class="meta">
 						{{if .IsComment}}
-						<span>{{.Age}}</span>
+						<time {{.CreatedAtAttrs}}>{{.Age}}</time>
 						<span>·</span>
 						<a href="{{.Link}}">open comment ›</a>
 						{{else}}
 						{{if .AuthorDeleted}}<span class="gone">{{.Author}}</span>{{else if $.Visitor}}<span>{{.Author}}</span>{{else}}<a href="/u/{{.AuthorUsername}}">{{.Author}}</a>{{end}}
 						<span>·</span>
-						<span>{{.Age}}</span>
+						<time {{.CreatedAtAttrs}}>{{.Age}}</time>
 						<span>·</span>
 						<a href="{{.ThreadLink}}#comments">{{.CommentText}}</a>
 						{{end}}

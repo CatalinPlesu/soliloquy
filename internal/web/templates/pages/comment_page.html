@@ -5,7 +5,7 @@
 			{{if .Deleted}}<span class="gone">[deleted]</span>{{else if .AuthorDeleted}}<span class="gone">{{.Author}}</span>{{else if .LoggedIn}}<a class="u" href="/u/{{.AuthorUsername}}">{{.Author}}</a>{{else}}<span class="u">{{.Author}}</span>{{end}}
 			{{if and .IsOP (not .Deleted)}}<span class="op">op</span>{{end}}
 		</span>
-		<a class="ts" href="/comments/{{.PublicID}}" title="{{.CreatedAtTitle}}">{{.CreatedAt}}</a>
+		<a class="ts" href="/comments/{{.PublicID}}"><time {{.CreatedAtAttrs}}>{{.CreatedAt}}</time></a>
 	</div>
 	{{if not .Deleted}}<div class="pb md">{{.Body}}</div>{{end}}
 </div>

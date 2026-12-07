@@ -47,7 +47,7 @@ func TestCommentPageShowsOneParent(t *testing.T) {
 	for _, want := range []string{
 		`<div class="p">`,
 		`<a class="u" href="/u/alice">alice</a>`,
-		`<a class="ts" href="/comments/` + parent.PublicID + `" title="` + parent.CreatedAt.UTC().Format("2006-01-02 15:04") + ` UTC">`,
+		`<a class="ts" href="/comments/` + parent.PublicID + `"><time datetime="` + parent.CreatedAt.UTC().Format(time.RFC3339) + `" title="` + exactTime(parent.CreatedAt) + `">`,
 		`<div class="pb md"><p>parent <strong>bold</strong> text</p>`,
 	} {
 		if !strings.Contains(ctx, want) {

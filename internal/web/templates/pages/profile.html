@@ -33,7 +33,7 @@
 			<div class="search-result-body">
 				<a class="tt" href="/threads/{{.PublicID}}">{{.Title}}</a>
 				<div class="meta">
-					<span>{{.Age}}</span>
+					<time {{.CreatedAtAttrs}}>{{.Age}}</time>
 					<span>·</span>
 					<a href="/threads/{{.PublicID}}#comments">{{.CommentText}}</a>
 				</div>
@@ -58,7 +58,7 @@
 				<div class="ctx">in <a href="/threads/{{.ThreadPublicID}}">{{.ThreadTitle}}</a></div>
 				{{if .Excerpt}}<div class="snip">{{.Excerpt}}</div>{{end}}
 				<div class="meta">
-					<span>{{.Age}}</span>
+					<time {{.CreatedAtAttrs}}>{{.Age}}</time>
 					<span>·</span>
 					<a href="/threads/{{.ThreadPublicID}}#c{{.PublicID}}">open comment ›</a>
 				</div>

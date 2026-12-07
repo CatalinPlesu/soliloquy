@@ -34,9 +34,16 @@ type threadView struct {
 	AuthorDeleted  bool
 	Score          int64
 	CommentText    string
-	LastActivity   string
-	Voted          bool
-	CanVote        bool
+	// Age is when the thread was posted, with the "ago" a sentence needs, and
+	// CreatedAtAttrs carries its datetime and exact-time title.
+	Age            string
+	CreatedAtAttrs template.HTMLAttr
+	// LastActivity is relative, and LastActivityAttrs carries its datetime and
+	// title so the reader can see the exact moment behind it.
+	LastActivity      string
+	LastActivityAttrs template.HTMLAttr
+	Voted             bool
+	CanVote           bool
 	// NewComments and Unopened describe the viewer's read state. ListThreads
 	// fills them; queries without a viewer leave them zero.
 	NewComments int64
@@ -56,20 +63,22 @@ type indexPageData struct {
 
 type threadPageData struct {
 	PageData
-	Thread        threadView
-	Body          template.HTML
-	TOC           []markdown.TOCEntry
-	CreatedAt     string
-	Edited        bool
-	CanEdit       bool
-	CanDelete     bool
-	Following     bool
-	Voted         bool
-	CanVote       bool
-	Comments      []commentView
-	CommentBody   string
-	CommentLength int
-	CommentError  string
+	Thread    threadView
+	Body      template.HTML
+	TOC       []markdown.TOCEntry
+	CreatedAt string
+	// CreatedAtAttrs carries the datetime and exact-time title of CreatedAt.
+	CreatedAtAttrs template.HTMLAttr
+	Edited         bool
+	CanEdit        bool
+	CanDelete      bool
+	Following      bool
+	Voted          bool
+	CanVote        bool
+	Comments       []commentView
+	CommentBody    string
+	CommentLength  int
+	CommentError   string
 }
 
 type threadFormPageData struct {
@@ -265,21 +274,22 @@ func (s *Server) renderThreadPage(w http.ResponseWriter, r *http.Request, thread
 	}
 
 	data := threadPageData{
-		PageData:      s.pageData(r, thread.Title),
-		Thread:        threadViewFor(*thread, now),
-		Body:          template.HTML(thread.BodyHTML),
-		TOC:           threadTOC(thread.BodyHTML),
-		CreatedAt:     relativeTime(thread.CreatedAt, now),
-		Edited:        thread.EditedAt != nil,
-		CanEdit:       user != nil && (user.ID == thread.AuthorID || user.IsAdmin),
-		CanDelete:     user != nil && (user.ID == thread.AuthorID || user.IsAdmin),
-		Following:     following,
-		Voted:         voted,
-		CanVote:       user != nil,
-		Comments:      commentViews(db.BuildCommentTree(comments), user, thread.AuthorID, now, newSince),
-		CommentBody:   commentBody,
-		CommentLength: utf8.RuneCountInString(commentBody),
-		CommentError:  commentError,
+		PageData:       s.pageData(r, thread.Title),
+		Thread:         threadViewFor(*thread, now),
+		Body:           template.HTML(thread.BodyHTML),
+		TOC:            threadTOC(thread.BodyHTML),
+		CreatedAt:      relativeTime(thread.CreatedAt, now),
+		CreatedAtAttrs: timeAttrs(thread.CreatedAt, ""),
+		Edited:         thread.EditedAt != nil,
+		CanEdit:        user != nil && (user.ID == thread.AuthorID || user.IsAdmin),
+		CanDelete:      user != nil && (user.ID == thread.AuthorID || user.IsAdmin),
+		Following:      following,
+		Voted:          voted,
+		CanVote:        user != nil,
+		Comments:       commentViews(db.BuildCommentTree(comments), user, thread.AuthorID, now, newSince),
+		CommentBody:    commentBody,
+		CommentLength:  utf8.RuneCountInString(commentBody),
+		CommentError:   commentError,
 	}
 	data.EventThreadID = thread.PublicID
 	// The time is taken before ListComments, so a change during the load is
@@ -569,18 +579,21 @@ func threadViewFor(thread db.Thread, now time.Time) threadView {
 	}
 
 	return threadView{
-		PublicID:       thread.PublicID,
-		Title:          thread.Title,
-		URL:            thread.URL,
-		Domain:         domain,
-		Author:         thread.AuthorName(),
-		AuthorUsername: thread.AuthorUsername,
-		AuthorDeleted:  thread.AuthorDeletedAt != nil,
-		Score:          thread.Score,
-		CommentText:    commentsText(thread.CommentCount),
-		LastActivity:   relativeTime(thread.LastActivityAt, now),
-		NewComments:    thread.NewComments,
-		Unopened:       thread.Unopened,
+		PublicID:          thread.PublicID,
+		Title:             thread.Title,
+		URL:               thread.URL,
+		Domain:            domain,
+		Author:            thread.AuthorName(),
+		AuthorUsername:    thread.AuthorUsername,
+		AuthorDeleted:     thread.AuthorDeletedAt != nil,
+		Score:             thread.Score,
+		CommentText:       commentsText(thread.CommentCount),
+		Age:               ageText(thread.CreatedAt, now),
+		CreatedAtAttrs:    timeAttrs(thread.CreatedAt, ""),
+		LastActivity:      relativeTime(thread.LastActivityAt, now),
+		LastActivityAttrs: timeAttrs(thread.LastActivityAt, "latest activity"),
+		NewComments:       thread.NewComments,
+		Unopened:          thread.Unopened,
 	}
 }
 
@@ -622,6 +635,41 @@ func commentsText(comments int64) string {
 		return "1 comment"
 	}
 	return fmt.Sprintf("%d comments", comments)
+}
+
+// ageText is relativeTime with the "ago" that a sentence needs. The front page
+// reads "author · 2h ago · 10 comments", so "2h" alone would look unfinished
+// there, while "now" is already complete.
+func ageText(t, now time.Time) string {
+	relative := relativeTime(t, now)
+	if relative == "now" {
+		return relative
+	}
+	return relative + " ago"
+}
+
+// exactTime is the full date and time of a moment in UTC, for the title of a
+// relative time. The title is the fallback without JavaScript; with it,
+// app.js replaces the title with the same moment in the reader's zone.
+func exactTime(t time.Time) string {
+	return t.UTC().Format("2006-01-02 15:04") + " UTC"
+}
+
+// timeAttrs returns the attributes that let a relative time explain itself:
+// the machine-readable datetime, which app.js reads to write the local title,
+// and the UTC title. A label such as "latest activity" says which moment of a
+// thread the time shows, and is repeated in data-time-label for app.js because
+// it rewrites the title.
+func timeAttrs(t time.Time, label string) template.HTMLAttr {
+	attrs := `datetime="` + t.UTC().Format(time.RFC3339) + `" title="`
+	if label != "" {
+		attrs += label + " "
+	}
+	attrs += exactTime(t) + `"`
+	if label != "" {
+		attrs += ` data-time-label="` + label + `"`
+	}
+	return template.HTMLAttr(attrs)
 }
 
 func relativeTime(t, now time.Time) string {

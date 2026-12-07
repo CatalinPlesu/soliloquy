@@ -19,10 +19,11 @@ const (
 )
 
 type profileThreadView struct {
-	PublicID    string
-	Title       string
-	Age         string
-	CommentText string
+	PublicID       string
+	Title          string
+	Age            string
+	CreatedAtAttrs template.HTMLAttr
+	CommentText    string
 }
 
 type profileCommentView struct {
@@ -31,6 +32,7 @@ type profileCommentView struct {
 	ThreadTitle    string
 	Excerpt        string
 	Age            string
+	CreatedAtAttrs template.HTMLAttr
 }
 
 type profilePageData struct {
@@ -89,10 +91,11 @@ func (s *Server) handleProfilePage(w http.ResponseWriter, r *http.Request) {
 	threadViews := make([]profileThreadView, len(threads))
 	for i, thread := range threads {
 		threadViews[i] = profileThreadView{
-			PublicID:    thread.PublicID,
-			Title:       thread.Title,
-			Age:         relativeTime(thread.CreatedAt, now),
-			CommentText: commentsText(thread.CommentCount),
+			PublicID:       thread.PublicID,
+			Title:          thread.Title,
+			Age:            relativeTime(thread.CreatedAt, now),
+			CreatedAtAttrs: timeAttrs(thread.CreatedAt, ""),
+			CommentText:    commentsText(thread.CommentCount),
 		}
 	}
 	commentViews := make([]profileCommentView, len(comments))
@@ -103,6 +106,7 @@ func (s *Server) handleProfilePage(w http.ResponseWriter, r *http.Request) {
 			ThreadTitle:    comment.ThreadTitle,
 			Excerpt:        profileExcerpt(comment.Body, profileExcerptLength),
 			Age:            relativeTime(comment.CreatedAt, now),
+			CreatedAtAttrs: timeAttrs(comment.CreatedAt, ""),
 		}
 	}
 

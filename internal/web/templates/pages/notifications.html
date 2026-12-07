@@ -12,7 +12,7 @@
 		</a>
 		{{if .Snippet}}<div class="snip">{{.Snippet}}</div>{{end}}
 	</div>
-	<time>{{.CreatedAt}}</time>
+	<time {{.CreatedAtAttrs}}>{{.CreatedAt}}</time>
 </li>
 {{end}}
 

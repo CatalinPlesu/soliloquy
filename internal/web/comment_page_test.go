@@ -331,8 +331,8 @@ func TestCommentTimestampsLinkToCommentPage(t *testing.T) {
 	body := doRequest(t, server, http.MethodGet, threadPath(thread.PublicID), nil, cookie, "").Body.String()
 
 	for _, want := range []string{
-		`<a class="ts" href="/comments/` + comment.PublicID + `" title="` + comment.CreatedAt.UTC().Format("2006-01-02 15:04") + ` UTC">`,
-		`<a class="ts" href="/comments/` + deleted.PublicID + `" title="` + deleted.CreatedAt.UTC().Format("2006-01-02 15:04") + ` UTC">`,
+		`<a class="ts" href="/comments/` + comment.PublicID + `"><time datetime="` + comment.CreatedAt.UTC().Format(time.RFC3339) + `" title="` + exactTime(comment.CreatedAt) + `">`,
+		`<a class="ts" href="/comments/` + deleted.PublicID + `"><time datetime="` + deleted.CreatedAt.UTC().Format(time.RFC3339) + `" title="` + exactTime(deleted.CreatedAt) + `">`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("thread page does not contain %q", want)

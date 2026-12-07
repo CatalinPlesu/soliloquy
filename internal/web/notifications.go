@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"html"
+	"html/template"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -25,6 +26,7 @@ type notificationView struct {
 	CommentPublicID *string
 	ThreadPublicID  string
 	CreatedAt       string
+	CreatedAtAttrs  template.HTMLAttr
 	Unread          bool
 }
 
@@ -98,6 +100,7 @@ func (s *Server) handleNotificationsPage(w http.ResponseWriter, r *http.Request)
 			CommentPublicID: notification.CommentPublicID,
 			ThreadPublicID:  notification.ThreadPublicID,
 			CreatedAt:       relativeTime(notification.CreatedAt, now),
+			CreatedAtAttrs:  timeAttrs(notification.CreatedAt, ""),
 			Unread:          notification.ReadAt == nil,
 		}
 		if view.Unread {

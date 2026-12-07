@@ -34,7 +34,7 @@
 			<div class="meta">
 				{{if .Thread.AuthorDeleted}}<span class="gone">{{.Thread.Author}}</span>{{else if $.Visitor}}<span>{{.Thread.Author}}</span>{{else}}<a href="/u/{{.Thread.AuthorUsername}}">{{.Thread.Author}}</a>{{end}}
 				<span>·</span>
-				<span>{{.CreatedAt}}</span>
+				<time {{.CreatedAtAttrs}}>{{.CreatedAt}}</time>
 				<span>·</span>
 				<a href="#comments" data-comment-count>{{.Thread.CommentText}}</a>
 				{{if .Edited}}<span>·</span><span data-edited>edited</span>{{end}}

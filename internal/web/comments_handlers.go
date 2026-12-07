@@ -60,9 +60,9 @@ type commentView struct {
 	Score          int64
 	ScoreText      string
 	CreatedAt      string
-	// CreatedAtTitle is the full UTC date and time, shown as the timestamp
-	// link's title.
-	CreatedAtTitle string
+	// CreatedAtAttrs carries the datetime and exact-time title of the
+	// timestamp link.
+	CreatedAtAttrs template.HTMLAttr
 	Edited         bool
 	Body           template.HTML
 	Deleted        bool
@@ -120,7 +120,7 @@ type parentCommentView struct {
 	Deleted        bool
 	IsOP           bool
 	CreatedAt      string
-	CreatedAtTitle string
+	CreatedAtAttrs template.HTMLAttr
 	Body           template.HTML
 	LoggedIn       bool
 }
@@ -195,7 +195,7 @@ func commentViewFor(node *db.CommentNode, viewer *db.User, threadAuthorID int64,
 		Score:          comment.Score,
 		ScoreText:      pointsText(comment.Score),
 		CreatedAt:      relativeTime(comment.CreatedAt, now),
-		CreatedAtTitle: comment.CreatedAt.UTC().Format("2006-01-02 15:04") + " UTC",
+		CreatedAtAttrs: timeAttrs(comment.CreatedAt, ""),
 		Edited:         comment.EditedAt != nil,
 		Deleted:        comment.DeletedAt != nil,
 		IsAuthor:       viewer != nil && viewer.ID == comment.AuthorID && comment.DeletedAt == nil,
@@ -274,7 +274,7 @@ func parentCommentViewFor(comment db.Comment, viewer *db.User, threadAuthorID in
 		Deleted:        comment.DeletedAt != nil,
 		IsOP:           comment.AuthorID == threadAuthorID,
 		CreatedAt:      relativeTime(comment.CreatedAt, now),
-		CreatedAtTitle: comment.CreatedAt.UTC().Format("2006-01-02 15:04") + " UTC",
+		CreatedAtAttrs: timeAttrs(comment.CreatedAt, ""),
 		LoggedIn:       viewer != nil,
 	}
 	if !view.Deleted {
