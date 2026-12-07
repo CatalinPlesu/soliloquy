@@ -38,6 +38,9 @@ type User struct {
 	NtfyReplies bool
 	// NtfyThreads turns pushes for every new thread on or off.
 	NtfyThreads bool
+	// About is the Markdown source of the profile text. It is empty when the
+	// member wrote none. Only the source is stored; it is rendered on each view.
+	About string
 }
 
 // Active reports whether the user may log in and use the site.
@@ -54,7 +57,7 @@ func (u *User) DisplayName() string {
 	return u.Username
 }
 
-const userColumns = `id, username, password_hash, is_admin, invited_by, created_at, disabled_at, deleted_at, theme, feed_token, ntfy_url, ntfy_replies, ntfy_threads`
+const userColumns = `id, username, password_hash, is_admin, invited_by, created_at, disabled_at, deleted_at, theme, feed_token, ntfy_url, ntfy_replies, ntfy_threads, about`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -91,6 +94,7 @@ func scanUser(row rowScanner) (*User, error) {
 		&user.NtfyURL,
 		&ntfyReplies,
 		&ntfyThreads,
+		&user.About,
 	); err != nil {
 		return nil, err
 	}
@@ -178,6 +182,16 @@ func (db *DB) SetNtfySettings(ctx context.Context, userID int64, topicURL string
 		SET ntfy_url = ?, ntfy_replies = ?, ntfy_threads = ?
 		WHERE id = ?`,
 		topicURL, boolInt(replies), boolInt(threads), userID)
+	return err
+}
+
+// SetAbout stores the Markdown source of a user's profile text. The caller
+// validates the length; an empty value clears the text. A deleted account
+// never gets its text back: the row stays after deletion, so without the
+// guard a save that was already in flight could restore what DeleteAccount
+// had just cleared.
+func (db *DB) SetAbout(ctx context.Context, userID int64, about string) error {
+	_, err := db.ExecContext(ctx, `UPDATE users SET about = ? WHERE id = ? AND deleted_at IS NULL`, about, userID)
 	return err
 }
 

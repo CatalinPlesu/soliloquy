@@ -2,7 +2,9 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -77,6 +79,101 @@ func TestProfilePageShowsMemberActivity(t *testing.T) {
 	olderCommentIndex := strings.Index(body, olderComment.PublicID)
 	if newerCommentIndex < 0 || olderCommentIndex < 0 || newerCommentIndex > olderCommentIndex {
 		t.Error("profile comments are not newest first")
+	}
+}
+
+func TestProfilePageRendersAboutSafely(t *testing.T) {
+	server := newTestServer(t)
+	alice := createTestUser(t, server, "alice", false)
+	bob := createTestUser(t, server, "bob", false)
+	aliceCookie := signIn(t, server, alice)
+	bobCookie := signIn(t, server, bob)
+
+	// Nothing is rendered when the member wrote no about text.
+	body := doRequest(t, server, http.MethodGet, "/u/alice", nil, bobCookie, "").Body.String()
+	if strings.Contains(body, `class="about`) {
+		t.Error("profile shows an about block for an empty about text")
+	}
+
+	// The same payload as the Markdown package's sanitizer test, plus markup
+	// that must survive.
+	about := "<script>alert(1)</script>\n\n" +
+		"<img src=x onerror=\"alert(1)\">\n\n" +
+		"[click](javascript:alert(1))\n\n" +
+		"Hello **there**, @bob."
+	if err := server.db.SetAbout(context.Background(), alice.ID, about); err != nil {
+		t.Fatalf("set about: %v", err)
+	}
+
+	body = doRequest(t, server, http.MethodGet, "/u/alice", nil, bobCookie, "").Body.String()
+	// The layout's own script tag rules out a bare "<script" check; the
+	// payload's text, unescaped, would only be present if it had survived.
+	for _, unwanted := range []string{"<script>alert", "onerror", "javascript:", "alert(1)"} {
+		if strings.Contains(body, unwanted) {
+			t.Errorf("profile page contains %q from the about text", unwanted)
+		}
+	}
+	for _, want := range []string{
+		`<div class="about md">`,
+		"<strong>there</strong>",
+		`<span class="mention">@bob</span>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("profile page does not contain %q", want)
+		}
+	}
+
+	// The about block sits between the meta line and the threads list.
+	metaIndex := strings.Index(body, "joined ")
+	aboutIndex := strings.Index(body, `class="about`)
+	threadsIndex := strings.Index(body, `class="label">threads`)
+	if metaIndex < 0 || aboutIndex < metaIndex || threadsIndex < aboutIndex {
+		t.Error("about block is not between the meta line and the threads list")
+	}
+
+	// Only the member's own view of their profile offers the edit link.
+	if strings.Contains(body, `href="/account#profile"`) {
+		t.Error("another member's profile shows the edit link")
+	}
+	ownBody := doRequest(t, server, http.MethodGet, "/u/alice", nil, aliceCookie, "").Body.String()
+	if !strings.Contains(ownBody, `href="/account#profile"`) {
+		t.Error("own profile does not link to the profile editor")
+	}
+
+	// The preview the editor shows goes through the same renderer.
+	response := postForm(t, server, "/preview", url.Values{"body": {about}}, aliceCookie)
+	var preview previewResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &preview); err != nil {
+		t.Fatalf("decode preview: %v (body %q)", err, response.Body.String())
+	}
+	for _, unwanted := range []string{"<script>alert", "onerror", "javascript:", "alert(1)"} {
+		if strings.Contains(preview.HTML, unwanted) {
+			t.Errorf("preview contains %q from the about text", unwanted)
+		}
+	}
+	if !strings.Contains(preview.HTML, "<strong>there</strong>") {
+		t.Error("preview does not render the about text's Markdown")
+	}
+}
+
+func TestProfileAboutMentionsDoNotNotify(t *testing.T) {
+	server := newTestServer(t)
+	alice := createTestUser(t, server, "alice", false)
+	bob := createTestUser(t, server, "bob", false)
+	cookie := signIn(t, server, alice)
+
+	response := postForm(t, server, "/account/about", url.Values{"body": {"ping @bob"}}, cookie)
+	if response.Code != http.StatusSeeOther {
+		t.Fatalf("save status = %d, want %d", response.Code, http.StatusSeeOther)
+	}
+	doRequest(t, server, http.MethodGet, "/u/alice", nil, cookie, "")
+
+	unread, err := server.db.CountUnreadNotifications(context.Background(), bob.ID)
+	if err != nil {
+		t.Fatalf("count unread notifications: %v", err)
+	}
+	if unread != 0 {
+		t.Errorf("bob has %d notifications from a mention in an about text, want 0", unread)
 	}
 }
 

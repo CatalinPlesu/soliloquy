@@ -4,11 +4,17 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/skorokithakis/soliloquy/internal/auth"
 	"github.com/skorokithakis/soliloquy/internal/db"
 )
+
+// maxAboutLength is the longest profile text, counted in characters rather
+// than bytes so that the limit is the same for every language.
+const maxAboutLength = 5000
 
 type accountPageData struct {
 	PageData
@@ -17,6 +23,9 @@ type accountPageData struct {
 	InvitedBy    string
 	InvitedCount int64
 	SessionEnds  string
+	// About is the Markdown source of the profile text, shown in the editor.
+	About       string
+	AboutLength int
 	// NtfyURL is empty when push notifications are off. It is a secret and is
 	// only ever shown back on the user's own account page.
 	NtfyURL     string
@@ -65,6 +74,8 @@ func (s *Server) accountPageData(r *http.Request) (accountPageData, error) {
 		Role:         "user",
 		InvitedBy:    "(root)",
 		InvitedCount: 0,
+		About:        user.About,
+		AboutLength:  utf8.RuneCountInString(user.About),
 		NtfyURL:      user.NtfyURL,
 		NtfyReplies:  user.NtfyReplies,
 		NtfyThreads:  user.NtfyThreads,
@@ -160,6 +171,46 @@ func (s *Server) renderAccountNtfy(w http.ResponseWriter, r *http.Request, statu
 	data.Error = message
 	data.NtfyTestResult = testResult
 	s.renderStatus(w, status, "account", data)
+}
+
+// handleSaveAbout stores the profile text. Only the Markdown source is
+// saved; the profile page renders it on each view, so the text never goes
+// stale when the renderer changes. Mentions in the text are highlighted by
+// the renderer but are deliberately not notified: a profile is not a
+// message to anyone, and editing one word would otherwise ping the same
+// people again. On a validation error the submitted text is shown back so
+// the member does not lose it, the way a rejected comment form does.
+//
+// Whitespace-only text is stored as empty, because the profile page treats
+// any non-empty source as text to render and would otherwise show an empty
+// box. Other text is stored exactly as written, except that line breaks are
+// stored as LF: a browser submits a textarea's breaks as CRLF, which would
+// count as two characters against the limit and as an extra carriage return
+// in the Markdown source, while the on-page counter counts one.
+func (s *Server) handleSaveAbout(w http.ResponseWriter, r *http.Request) {
+	about := strings.ReplaceAll(r.FormValue("body"), "\r\n", "\n")
+	if strings.TrimSpace(about) == "" {
+		about = ""
+	}
+	if utf8.RuneCountInString(about) > maxAboutLength {
+		data, err := s.accountPageData(r)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		data.About = about
+		data.AboutLength = utf8.RuneCountInString(about)
+		data.Error = fmt.Sprintf("About must be %d characters or fewer.", maxAboutLength)
+		s.renderStatus(w, http.StatusBadRequest, "account", data)
+		return
+	}
+
+	if err := s.db.SetAbout(r.Context(), currentUser(r).ID, about); err != nil {
+		s.serverError(w, err)
+		return
+	}
+
+	http.Redirect(w, r, "/account#profile", http.StatusSeeOther)
 }
 
 func (s *Server) handleSetTheme(w http.ResponseWriter, r *http.Request) {

@@ -12,7 +12,14 @@
 		<span>·</span>
 		<span>invited by {{if .InviterDeleted}}[deleted user]{{else}}<a href="/u/{{.InviterUsername}}">{{.InviterUsername}}</a>{{end}}</span>
 		{{end}}
+		{{if .OwnProfile}}
+		<span>·</span>
+		<a href="/account#profile">edit your profile ›</a>
+		{{end}}
 	</div>
+	{{if .AboutHTML}}
+	<div class="about md">{{.AboutHTML}}</div>
+	{{end}}
 
 	<div class="search-summary">
 		<span class="label">threads</span>

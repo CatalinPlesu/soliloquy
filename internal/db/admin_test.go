@@ -104,6 +104,12 @@ func TestDeleteAccountRemovesPrivateDataAndKeepsContent(t *testing.T) {
 	if err := database.SetFeedToken(ctx, alice.ID, "alice-feed-token"); err != nil {
 		t.Fatalf("set alice feed token: %v", err)
 	}
+	if err := database.SetAbout(ctx, bob.ID, "bob's **about** text"); err != nil {
+		t.Fatalf("set bob about: %v", err)
+	}
+	if err := database.SetAbout(ctx, alice.ID, "alice's about text"); err != nil {
+		t.Fatalf("set alice about: %v", err)
+	}
 
 	usedInvite := "used-invite"
 	if err := database.CreateInvite(ctx, usedInvite, &bob.ID, false, 1, InviteLifetime, now); err != nil {
@@ -142,6 +148,7 @@ func TestDeleteAccountRemovesPrivateDataAndKeepsContent(t *testing.T) {
 	// so a future SetFeedTokenIfEmpty still stores a token.
 	assertCount(t, database, `SELECT COUNT(*) FROM users WHERE id = ? AND ntfy_url = ''`, bob.ID, 1)
 	assertCount(t, database, `SELECT COUNT(*) FROM users WHERE id = ? AND feed_token IS NULL`, bob.ID, 1)
+	assertCount(t, database, `SELECT COUNT(*) FROM users WHERE id = ? AND about = ''`, bob.ID, 1)
 
 	// Other users keep their own.
 	kept, err := database.UserByID(ctx, alice.ID)
@@ -150,6 +157,21 @@ func TestDeleteAccountRemovesPrivateDataAndKeepsContent(t *testing.T) {
 	}
 	if kept.FeedToken != "alice-feed-token" {
 		t.Errorf("alice feed token = %q, want it unchanged", kept.FeedToken)
+	}
+	if kept.About != "alice's about text" {
+		t.Errorf("alice about = %q, want it unchanged", kept.About)
+	}
+
+	// A save that raced the deletion cannot put the text back.
+	if err := database.SetAbout(ctx, bob.ID, "late save"); err != nil {
+		t.Fatalf("set about after deletion: %v", err)
+	}
+	deleted, err = database.UserByID(ctx, bob.ID)
+	if err != nil || deleted == nil {
+		t.Fatalf("UserByID(bob): user = %v, err = %v", deleted, err)
+	}
+	if deleted.About != "" {
+		t.Errorf("about after a save following account deletion = %q, want empty", deleted.About)
 	}
 
 	// Content and votes stay.

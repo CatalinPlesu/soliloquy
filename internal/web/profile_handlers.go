@@ -1,11 +1,13 @@
 package web
 
 import (
+	"html/template"
 	"net/http"
 	"strings"
 
 	"github.com/skorokithakis/soliloquy/internal/auth"
 	"github.com/skorokithakis/soliloquy/internal/db"
+	"github.com/skorokithakis/soliloquy/internal/markdown"
 )
 
 const (
@@ -40,8 +42,15 @@ type profilePageData struct {
 	InviterDeleted  bool
 	IsAdmin         bool
 	Disabled        bool
-	Threads         []profileThreadView
-	Comments        []profileCommentView
+	// AboutHTML is the profile text rendered from its Markdown source on this
+	// request. It is empty when the member wrote none. The renderer's output
+	// is sanitized, which is the only way user text reaches the page as HTML.
+	AboutHTML template.HTML
+	// OwnProfile is set when the viewer is looking at their own profile, which
+	// is the only one that offers an edit link.
+	OwnProfile bool
+	Threads    []profileThreadView
+	Comments   []profileCommentView
 }
 
 func (s *Server) handleProfilePage(w http.ResponseWriter, r *http.Request) {
@@ -97,6 +106,18 @@ func (s *Server) handleProfilePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	var aboutHTML template.HTML
+	if member.About != "" {
+		// Disabled members keep their profile, so their text is rendered like
+		// anyone else's.
+		rendered, err := markdown.Render(member.About)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		aboutHTML = rendered
+	}
+
 	data := profilePageData{
 		PageData:   s.pageData(r, member.Username),
 		Username:   member.Username,
@@ -106,7 +127,10 @@ func (s *Server) handleProfilePage(w http.ResponseWriter, r *http.Request) {
 		Disabled:   member.DisabledAt != nil,
 		Threads:    threadViews,
 		Comments:   commentViews,
+		AboutHTML:  aboutHTML,
 	}
+	viewer := currentUser(r)
+	data.OwnProfile = viewer != nil && viewer.ID == member.ID
 	if inviter != nil {
 		data.InviterUsername = inviter.Username
 		data.InviterDeleted = inviter.DeletedAt != nil

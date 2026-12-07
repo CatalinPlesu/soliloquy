@@ -9,7 +9,7 @@ import (
 
 // DeleteAccount soft-deletes a user's account and removes the private data
 // that should not outlive it: sessions, notifications, password resets and
-// unused invites, plus the push URL and feed token. Invite links with uses
+// unused invites, plus the push URL, feed token and profile text. Invite links with uses
 // are revoked instead of removed, so the people they brought in stay listed.
 // Threads, comments and votes stay so the forum keeps its history. The row stays, which also keeps
 // the username reserved and lets content show "[deleted user]".
@@ -48,11 +48,13 @@ func (db *DB) DeleteAccount(ctx context.Context, userID int64, now time.Time) er
 		}
 	}
 
-	// ntfy_url is NOT NULL with an empty default, while feed_token is NULL
-	// until first set; clear each to its own "not set" value.
+	// ntfy_url and about are NOT NULL with an empty default, while feed_token
+	// is NULL until first set; clear each to its own "not set" value. The
+	// profile page hides deleted accounts, so the about text is cleared so
+	// that it does not linger in the database rather than for display.
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE users
-		SET deleted_at = ?, ntfy_url = '', feed_token = NULL
+		SET deleted_at = ?, ntfy_url = '', feed_token = NULL, about = ''
 		WHERE id = ? AND deleted_at IS NULL`,
 		now.Unix(), userID,
 	); err != nil {

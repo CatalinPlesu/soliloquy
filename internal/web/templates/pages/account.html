@@ -33,6 +33,29 @@
 						<dt>session</dt><dd>this browser · {{.SessionEnds}}</dd>
 					</dl>
 				</div>
+				<div class="sub">
+					<div class="sub-h">
+						<h3>about</h3>
+						<span class="where">shown on your profile</span>
+					</div>
+					<form method="post" action="/account/about" aria-label="About">
+						<div class="editor">
+							<div class="tabs" role="tablist" hidden data-tabs>
+								<button type="button" class="on" role="tab" aria-selected="true" data-tab="write">write</button>
+								<button type="button" role="tab" aria-selected="false" data-tab="preview">preview</button>
+							</div>
+							<textarea name="body" rows="6" maxlength="5000" aria-label="About">{{.About}}</textarea>
+							<div class="preview md" hidden data-preview></div>
+							<div class="edbar">
+								<span>markdown · up to 5000 characters</span>
+								<span class="sp"></span>
+								<span data-counter>{{.AboutLength}} / 5000</span>
+								<button class="btn pri" type="submit">save</button>
+							</div>
+						</div>
+						<p class="help">Anyone who can see your profile reads this. Mentions are highlighted but send no notification. Leave it empty to remove it.</p>
+					</form>
+				</div>
 			</section>
 
 			<section id="appearance" class="card" aria-labelledby="appearance-heading">
@@ -162,7 +185,7 @@
 				<div class="card-b">
 					<ul>
 						<li>Your threads, comments and votes stay. Your name on them changes to <span class="gone">[deleted user]</span>.</li>
-						<li>Your sessions, notifications, push settings, feed token and unused invite links are removed.</li>
+						<li>Your sessions, notifications, push settings, feed token, profile text and unused invite links are removed.</li>
 						<li>Nobody can register the name <b>{{.CurrentUser.Username}}</b> again.</li>
 						<li>The {{.InvitedCount}} {{if eq .InvitedCount 1}}person{{else}}people{{end}} you invited keep their accounts and their place in the tree.</li>
 					</ul>

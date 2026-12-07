@@ -88,8 +88,8 @@ func TestEmbeddedMigrationsRun(t *testing.T) {
 	if err := database.Migrate(context.Background()); err != nil {
 		t.Fatalf("Migrate: %v", err)
 	}
-	if version := schemaVersion(t, database); version != 17 {
-		t.Fatalf("user_version = %d, want 17", version)
+	if version := schemaVersion(t, database); version != 18 {
+		t.Fatalf("user_version = %d, want 18", version)
 	}
 }
 

@@ -223,6 +223,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /account", s.handleAccountPage)
 	mux.HandleFunc("GET /account/api", s.handleAPIDocsPage)
 	mux.HandleFunc("POST /account/theme", s.handleSetTheme)
+	mux.HandleFunc("POST /account/about", s.handleSaveAbout)
 	mux.HandleFunc("GET /reset/{token}", s.handleResetPage)
 	mux.HandleFunc("POST /reset/{token}", s.handlePasswordReset)
 	mux.HandleFunc("GET /password", s.handlePasswordPage)
