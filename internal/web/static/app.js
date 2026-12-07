@@ -659,10 +659,17 @@ function placeCommentPanel() {
 	if (!commentPanelForm || !commentPanelForm.classList.contains("composer-open")) {
 		return;
 	}
+	// Browsers without the visual viewport keep the stylesheet's placement.
 	const viewport = window.visualViewport;
-	const hidden = window.innerHeight - viewport.height - viewport.offsetTop;
-	commentPanelForm.style.bottom = hidden + "px";
-	commentPanelForm.style.maxHeight = Math.round(viewport.height * 0.85) + "px";
+	if (viewport) {
+		const hidden = window.innerHeight - viewport.height - viewport.offsetTop;
+		commentPanelForm.style.bottom = hidden + "px";
+		commentPanelForm.style.maxHeight = Math.round(viewport.height * 0.85) + "px";
+	}
+	// A smaller cap, as with the keyboard open, leaves the textarea less room.
+	// This also sizes the textarea when the panel opens, since the draft
+	// restore ran while the form was hidden and could not.
+	growTextarea(commentPanelForm.querySelector('textarea[name="body"]'));
 }
 
 // unplaceCommentPanel drops the inline placement, so the stylesheet alone
@@ -732,9 +739,14 @@ if (commentPanelForm) {
 	});
 }
 
-phoneScreen.addEventListener("change", (event) => {
-	if (!event.matches) {
+phoneScreen.addEventListener("change", () => {
+	if (!phoneScreen.matches) {
 		unplaceCommentPanel();
+	}
+	// The phone panel caps the textarea and the desktop form does not, so the
+	// height measured on one layout does not fit the other.
+	if (commentPanelForm) {
+		growTextarea(commentPanelForm.querySelector('textarea[name="body"]'));
 	}
 });
 
@@ -1515,6 +1527,63 @@ if (usernameInput) {
 	}
 }
 
+// setupAutoGrow makes a textarea grow with its content, called for every
+// editor's textarea: the forms the page renders and the reply form the script
+// builds. Typing is not the only way the value changes, so the places that set
+// it programmatically (the draft restore, the quote, the tab switch, the
+// phone panel) call growTextarea themselves.
+function setupAutoGrow(textarea) {
+	// Without a height the browser sizes a textarea by its rows, which would be
+	// a higher floor than the min-height the stylesheet gives each form.
+	textarea.rows = 1;
+	// The stylesheet drops the manual resize handle on this class, since the box now sizes itself.
+	textarea.classList.add("auto-grow");
+	textarea.addEventListener("input", () => {
+		growTextarea(textarea);
+	});
+	growTextarea(textarea);
+}
+
+// growTextarea sets a textarea to the height of its content. The height is
+// reset to "auto" first, so deleting text shrinks the box again. A textarea
+// that is not rendered, as one hidden by the preview tab or inside the closed
+// phone panel, has no size, so it keeps its height until it is shown again.
+function growTextarea(textarea) {
+	if (textarea.getClientRects().length === 0) {
+		return;
+	}
+	// Resizing a scrolled textarea scrolls it back to its first line, so the
+	// position inside the box is kept across the resize. The page scroll is
+	// kept too, since a change in the box's height can move the page.
+	const scrollTop = textarea.scrollTop;
+	const scrollY = window.scrollY;
+	textarea.style.height = "auto";
+	textarea.style.height = textarea.scrollHeight + "px";
+	capComposerTextarea(textarea);
+	textarea.scrollTop = scrollTop;
+	if (window.scrollY !== scrollY) {
+		window.scrollTo(0, scrollY);
+	}
+}
+
+// capComposerTextarea ends the growth of the textarea in the phone composer
+// panel where the panel reaches its height cap. Past it the panel would scroll
+// as a whole and take the tabs, the editor bar and the comment button out of
+// view, so the textarea takes the overflow and scrolls inside instead. The
+// stylesheet's min-height still floors it.
+function capComposerTextarea(textarea) {
+	const panel = textarea.closest(".composer-open");
+	if (!panel) {
+		return;
+	}
+	const overflow = panel.scrollHeight - panel.clientHeight;
+	// A very short viewport clamps at zero; the min-height floors that and the
+	// panel itself scrolling is acceptable there.
+	if (overflow > 0) {
+		textarea.style.height = Math.max(0, Math.floor(textarea.offsetHeight - overflow)) + "px";
+	}
+}
+
 // setupEditorPreview shows the write/preview tabs on a Markdown editor and
 // keeps the preview in sync with the textarea. The tab bar and preview pane
 // are hidden in the HTML, so without this script the textarea works normally.
@@ -1531,6 +1600,9 @@ function setupEditorPreview(form, mentionNote) {
 	const writeTab = tabs.querySelector('[data-tab="write"]');
 	const previewTab = tabs.querySelector('[data-tab="preview"]');
 	tabs.hidden = false;
+	// After the tabs are shown, since the box is sized now and a panel that
+	// the server opened on a failed submit must measure its cap with them.
+	setupAutoGrow(textarea);
 
 	let previewRequest = 0;
 	const requestPreview = async () => {
@@ -1578,15 +1650,19 @@ function setupEditorPreview(form, mentionNote) {
 			previewTab.classList.toggle("on", showPreview);
 			previewTab.setAttribute("aria-selected", String(showPreview));
 		}
-		if (showPreview) {
+		if (showPreview && !textarea.hidden) {
 			// Match the textarea it replaces so the form does not jump. Measure
-			// before hiding it, because a hidden element has no height.
+			// before hiding it, because a hidden element has no height; a second
+			// tap on the tab finds it already hidden and keeps the last height.
 			previewPane.style.minHeight = textarea.offsetHeight + "px";
 		}
 		textarea.hidden = showPreview;
 		previewPane.hidden = !showPreview;
 		if (showPreview) {
 			requestPreview();
+		} else {
+			// The text may have changed while the textarea was hidden, as a quote.
+			growTextarea(textarea);
 		}
 	};
 
@@ -1856,6 +1932,7 @@ function restoreDraft(form) {
 	}
 
 	form.querySelectorAll("textarea, input[data-counter-name]").forEach(updateCounter);
+	form.querySelectorAll("textarea").forEach(growTextarea);
 	showDraftNote(form);
 	return true;
 }

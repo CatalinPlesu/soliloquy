@@ -892,6 +892,10 @@ a.btn.pri:hover {
 	resize: vertical;
 }
 
+.editor textarea.auto-grow {
+	resize: none;
+}
+
 .editor textarea:focus {
 	box-shadow: none;
 }
