@@ -4,8 +4,10 @@ services:
     restart: unless-stopped
     # An uncommon high host port, so it does not clash with other apps on the
     # host. Bound to localhost because a reverse proxy does TLS in front of it.
+    # SOLILOQUY_PORT overrides it, so that several forums can run on one host
+    # from this same file, each as its own Compose project.
     ports:
-      - 127.0.0.1:53684:8080
+      - 127.0.0.1:${SOLILOQUY_PORT:-53684}:8080
     environment:
       - SOLILOQUY_BASE_URL
     volumes:

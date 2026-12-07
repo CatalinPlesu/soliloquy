@@ -67,7 +67,8 @@ docker run -d -p 8080:8080 -v soliloquy-data:/data \
 The repository has a `compose.yaml` file. It builds the image, keeps the
 database in a named volume called `data`, and publishes the app on
 `127.0.0.1:53684`. Only a reverse proxy on the same host can reach that
-address. To run it by hand:
+address. To use a different port, for example to run a second forum on the
+same host, set `SOLILOQUY_PORT`. To run it by hand:
 
 ```sh
 SOLILOQUY_BASE_URL=https://forum.example.com docker compose up -d --build
