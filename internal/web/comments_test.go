@@ -709,13 +709,17 @@ func TestCommentReactions(t *testing.T) {
 		t.Error("a reaction with no count is shown as a chip")
 	}
 
-	// The chips sit in the action row after the react control, and the picker
-	// marks the viewer's own reaction.
+	// The chips sit in the action row after the react control, and reply is the
+	// last text action before it. The picker marks the viewer's own reaction.
 	caIndex := strings.Index(body, `<div class="ca">`)
+	replyIndex := strings.Index(body, `class="reply-link"`)
 	reactIndex := strings.Index(body, `<details class="react">`)
 	rxIndex := strings.Index(body, `<div class="rx">`)
-	if caIndex < 0 || reactIndex < caIndex || rxIndex < reactIndex {
-		t.Errorf("chip row is not after the react control in the action row: ca=%d react=%d rx=%d", caIndex, reactIndex, rxIndex)
+	if caIndex < 0 || replyIndex < caIndex || reactIndex < replyIndex || rxIndex < reactIndex {
+		t.Errorf("action row is not reply, react control, chips: ca=%d reply=%d react=%d rx=%d", caIndex, replyIndex, reactIndex, rxIndex)
+	}
+	if !strings.Contains(body, `<summary aria-label="Add reaction"><svg `) || strings.Contains(body, `<summary>react</summary>`) {
+		t.Error("the react control does not show the add-reaction icon under the name 'Add reaction'")
 	}
 	if !strings.Contains(body, `<button class="rx-option on" type="submit" data-reaction="heart" aria-label="React with Love" aria-pressed="true">`) {
 		t.Error("the picker does not mark the viewer's current reaction")

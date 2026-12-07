@@ -1528,8 +1528,9 @@ nav.sub {
 	font-weight: 500;
 }
 
-/* The "react" control is a details element, so it opens without JavaScript.
-   The emoji menu floats above the action row and keeps the row's height. */
+/* The "add reaction" control is a details element, so it opens without
+   JavaScript. The emoji menu floats above the action row and keeps the row's
+   height. */
 .ca .react {
 	position: relative;
 }
@@ -1545,8 +1546,23 @@ nav.sub {
 	display: none;
 }
 
-.ca .react summary:hover {
+/* The icon rests at a little over half opacity, so it reads as secondary next
+   to the text actions. It comes up to the accent colour at full opacity on
+   hover, on keyboard focus and while its menu is open. It is nudged down,
+   because the summary's box is centred on the line box and that is above the
+   middle of the lowercase text. */
+.ca .react summary svg {
+	position: relative;
+	top: 2px;
+	color: inherit;
+	opacity: 0.55;
+}
+
+.ca .react summary:hover svg,
+.ca .react summary:focus-visible svg,
+.ca .react[open] summary svg {
 	color: var(--accent);
+	opacity: 1;
 }
 
 .react-menu {
@@ -3533,9 +3549,19 @@ nav.sub {
 	.ca .react summary {
 		min-height: 32px;
 		/* The other action row items get their 8px from padding-right; the
-		   summary needs the same so "react" and the first chip are 12px
+		   summary needs the same so the icon and the first chip are 12px
 		   apart like the rest of the row. */
 		padding-right: 8px;
+		position: relative;
+	}
+
+	/* The 16px icon and its padding give only a 24px wide target. This
+	   invisible layer reaches 4px into the row gap on each side to make it
+	   32px, without moving the icon or touching "reply" or the first chip. */
+	.ca .react summary::after {
+		content: "";
+		position: absolute;
+		inset: 0 -4px;
 	}
 
 	/* The chip and picker buttons are also .ca buttons, so they must not get

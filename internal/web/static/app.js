@@ -100,7 +100,7 @@ document.addEventListener("submit", async (event) => {
 // Close an open react menu when the viewer taps or clicks outside it, or
 // presses Escape. pointerdown is used and not click, because iOS Safari does
 // not send click events for taps on plain page content. A tap on the menu's
-// own "react" label is inside the details element, so the browser closes it.
+// own summary is inside the details element, so the browser closes it.
 function closeReactMenus(except) {
 	document.querySelectorAll("details.react[open]").forEach((details) => {
 		if (except instanceof Node && details.contains(except)) {
@@ -275,7 +275,7 @@ function updateReactions(comment, counts, mine) {
 		}
 		row = document.createElement("div");
 		row.className = "rx";
-		// Chips come after the last action, which is the react control.
+		// Chips come after the last action, which is the add-reaction control.
 		actions.append(row);
 	}
 
