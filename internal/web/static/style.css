@@ -601,8 +601,27 @@ nav.sub {
 	color: var(--accent);
 }
 
+/* Comments have no vote column (owner decision, SYM-307): the vote arrow sits
+   in the header before the author, so a comment without one has no spacer and
+   its author starts at the comment's left edge. */
 .vote.none {
-	visibility: hidden;
+	display: none;
+}
+
+/* A comment's arrow is only as wide as its triangle, so that it sits a
+   header gap away from the author like the other header items, and it starts
+   at the comment's left edge, in line with the body text below it. The
+   button is too small to click, so a pseudo-element extends its hit area to
+   the left, where nothing else is, but never over the author link. */
+.ch .vote {
+	position: relative;
+	width: 10px;
+}
+
+.ch .vote::before {
+	content: "";
+	position: absolute;
+	inset: 0 0 0 -8px;
 }
 
 .sc {
@@ -1135,9 +1154,12 @@ nav.sub {
 
 /* Thread page ------------------------------------------------------- */
 
+/* The design has 12px between the back link and the title. Its link is a plain
+   inline box; as an inline-block it keeps its full line height, so the margin
+   is 2px here and not 10px. */
 .back {
 	display: inline-block;
-	margin-bottom: 10px;
+	margin-bottom: 2px;
 	color: var(--muted);
 	font: 12px var(--font-mono);
 }
@@ -1155,10 +1177,14 @@ nav.sub {
 	margin: 0;
 }
 
+/* The column keeps the width of the vote button when the viewer has no button
+   (a visitor), so the title, the body and the comment form or prompt sit at
+   the same place for everyone. */
 .thread-vote {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
+	min-width: 24px;
 	padding-top: 4px;
 }
 
@@ -1198,8 +1224,9 @@ nav.sub {
 	margin-top: 4px;
 }
 
+/* The gap above the body comes from .doc, so that the body and the table of
+   contents share it. */
 .thread-body {
-	margin-top: 12px;
 	max-width: 72ch;
 }
 
@@ -1320,7 +1347,10 @@ nav.sub {
 	color: var(--accent);
 }
 
-.comment-form {
+/* The form and the visitor's prompt line up with the thread body, which starts
+   after the thread's vote column. */
+.comment-form,
+.login-prompt {
 	margin: 18px 0 0 32px;
 }
 
@@ -1345,8 +1375,13 @@ nav.sub {
 	list-style: none;
 }
 
+/* The comment's padding and its header's minimum height are variables because
+   the reply list reads them to place the reply line. They are set on the
+   comment, not on the header, because the list is the header's sibling. */
 .c {
-	padding-top: 10px;
+	--c-pad-top: 10px;
+	--ch-min-height: 22px;
+	padding-top: var(--c-pad-top);
 	scroll-margin-top: 16px;
 }
 
@@ -1355,7 +1390,7 @@ nav.sub {
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
-	min-height: 22px;
+	min-height: var(--ch-min-height);
 	border-radius: 3px;
 	color: var(--muted);
 	font: 12px var(--font-mono);
@@ -1391,6 +1426,7 @@ nav.sub {
 }
 
 .tog {
+	height: auto;
 	margin-left: -2px;
 	padding: 2px 4px;
 	border: 0;
@@ -1407,7 +1443,7 @@ nav.sub {
 }
 
 .cb {
-	margin: 2px 0 0 32px;
+	margin: 2px 0 0;
 }
 
 /* Comment text is capped at a readable width. Code blocks and tables are not
@@ -1424,13 +1460,16 @@ nav.sub {
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 14px;
-	margin: 4px 0 0 32px;
+	margin: 4px 0 0;
 	color: var(--muted);
 	font: 12px var(--font-mono);
 }
 
+/* Text-style controls: without the height they would get the global 32px
+   button height, which makes the action row twice as tall as the design. */
 .ca a,
 .ca button {
+	height: auto;
 	padding: 0;
 	border: 0;
 	background: none;
@@ -1548,11 +1587,43 @@ nav.sub {
 	background: var(--soft);
 }
 
+/* The reply line is the list's ::before, so that it can start below the top
+   of the list. */
 .kids {
+	position: relative;
 	margin: 0 0 0 11px;
 	padding: 0 0 0 20px;
-	border-left: 1px solid var(--line);
 	list-style: none;
+}
+
+/* The reply line starts below the top of the list, where it would touch the
+   parent's reaction chips. Browsers without the lh unit keep this fixed
+   offset, which is the desktop value below; they cannot follow the larger
+   header of phones. */
+.kids::before {
+	content: "";
+	position: absolute;
+	top: 13px;
+	bottom: 0;
+	left: 0;
+	border-left: 1px solid var(--line);
+}
+
+/* The reply line starts at the height of the first reply's author name. The
+   author sits in the middle of the header, so the line starts at the
+   comment's padding plus half of what is left of the header's minimum height
+   around one line of header text. The lh unit needs the header's font. A
+   highlighted comment ("new") has its own 8px padding instead of the
+   comment's padding; the list cannot read it, so the value is written out. */
+@supports (top: 1lh) {
+	.kids::before {
+		top: calc(var(--c-pad-top) + (var(--ch-min-height) - 1lh) / 2);
+		font: 12px var(--font-mono);
+	}
+
+	.kids:has(> .new:first-child)::before {
+		top: calc(8px + (var(--ch-min-height) - 1lh) / 2);
+	}
 }
 
 .kids:empty {
@@ -1574,7 +1645,7 @@ nav.sub {
 }
 
 .reply-form {
-	margin: 8px 0 4px 32px;
+	margin: 8px 0 4px;
 }
 
 /* Timestamp link, shared by the thread page and the single-comment page. */
@@ -1726,19 +1797,6 @@ nav.sub {
 	font-size: 13px;
 }
 
-.focus > .cb,
-.focus > .ca,
-.focus > form {
-	margin-left: 0;
-}
-
-/* The card has no left indent, so a hidden vote placeholder (visitor or
-   deleted comment) would push the author off the body's line. STA-749 adds
-   the spacer only to indented comments. */
-.comment-page .focus > .ch .vote.none {
-	display: none;
-}
-
 .focus > .cb {
 	margin-top: 8px;
 	font-size: 15.5px;
@@ -1758,7 +1816,10 @@ nav.sub {
 .kids.replies {
 	margin-left: 0;
 	padding-left: 0;
-	border-left: 0;
+}
+
+.kids.replies::before {
+	content: none;
 }
 
 .rh {
@@ -3226,10 +3287,14 @@ nav.sub {
 	}
 
 	/* The mobile design has no heading, but the sort switch stays, in its own
-	   row above the list. */
+	   row above the list. The row sits directly under the navigation like the
+	   design's label row, so it takes the main area's top padding off. It
+	   draws the rule under itself, so the line is also there on an empty
+	   forum, where the list has no rows. */
 	.front-page .pagehead {
-		margin-bottom: 0;
-		padding: 10px 0 6px;
+		margin: -18px -16px 0;
+		padding: 10px 16px 6px;
+		border-bottom: 1px solid var(--line);
 	}
 
 	.front-page .pagehead .pt {
@@ -3238,6 +3303,7 @@ nav.sub {
 
 	.front-page .list {
 		margin: 0 -16px;
+		border-top: 0;
 	}
 
 	.front-page .row {
@@ -3341,12 +3407,15 @@ nav.sub {
 		-webkit-line-clamp: 2;
 	}
 
+	/* The design has no back link above the title. The app has one, so the
+	   title's box starts right below it with a small top padding, which
+	   leaves 12px between the link and the title. */
 	.thread {
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr);
 		gap: 0 10px;
-		margin: 14px -16px 0;
-		padding: 14px 16px 12px;
+		margin: 0 -16px;
+		padding: 10px 16px 12px;
 		border-bottom: 1px solid var(--line);
 	}
 
@@ -3408,6 +3477,13 @@ nav.sub {
 		padding: 0;
 	}
 
+	/* Without the vote button (a visitor) the score takes the button's place
+	   (12px) and the gap after it, so the box keeps the width it has for a
+	   member. */
+	.thread-vote > .score:only-child {
+		margin-left: 18px;
+	}
+
 	.thread .meta {
 		grid-column: 2;
 		grid-row: 4;
@@ -3415,7 +3491,8 @@ nav.sub {
 		margin-top: 10px;
 	}
 
-	.comment-form {
+	.comment-form,
+	.login-prompt {
 		margin: 14px 0 0;
 	}
 
@@ -3424,19 +3501,13 @@ nav.sub {
 	}
 
 	.c {
-		padding-top: 8px;
+		--c-pad-top: 8px;
+		--ch-min-height: 32px;
 		scroll-margin-top: 12px;
 	}
 
 	.ch {
 		gap: 6px;
-		min-height: 32px;
-	}
-
-	.cb,
-	.ca,
-	.reply-form {
-		margin-left: 26px;
 	}
 
 	.ca {
@@ -3451,6 +3522,12 @@ nav.sub {
 		align-items: center;
 		min-height: 32px;
 		padding-right: 8px;
+	}
+
+	/* The collapse toggle is a text-style button on desktop, but keeps the
+	   global button height here as its touch target. */
+	.tog {
+		height: 32px;
 	}
 
 	.ca .react summary {
@@ -3535,10 +3612,11 @@ nav.sub {
 		height: 28px;
 	}
 
-	/* With no arrow, a narrower spacer puts the author name in line with
-	   the comment body (26px = 20px + the 6px header gap). */
-	.ch .vote.none {
-		width: 20px;
+	/* On phones the hit area must be 28px wide. The 6px gap before the author
+	   is free, so the area reaches 4px into it and 14px to the left, which is
+	   the empty space beside a comment. */
+	.ch .vote::before {
+		inset: 0 -4px 0 -14px;
 	}
 
 	.dock {
