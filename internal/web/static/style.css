@@ -1298,6 +1298,12 @@ a.btn.pri:hover {
 	margin: 18px 0 0 32px;
 }
 
+/* The title and close button of the phone panel, which the stylesheet shows
+   only while the form is a panel (see the phone rules for .comment-form). */
+.comment-form .panel-head {
+	display: none;
+}
+
 .comments-head {
 	display: flex;
 	align-items: center;
@@ -3487,6 +3493,67 @@ a.btn.pri:hover {
 		background: var(--card);
 		color: var(--muted);
 		font: 13px var(--font-mono);
+	}
+
+	/* On phones the thread page has no top comment form, like the design.
+	   The form is a panel on the bottom edge of the screen that the dock
+	   opens. It is the same element as the desktop form, so the draft,
+	   counter, preview and the error of a failed submit all work in it:
+	   app.js adds the "panel" class when the dock or a quote opens the
+	   form, and the server renders a failed submit with the class already
+	   set, because the text and error must be visible without a tap.
+	   Without the script the dock link still works: its target then shows
+	   the form in the flow of the page. */
+	.thread-page > .comment-form {
+		display: none;
+	}
+
+	.thread-page > .comment-form:target,
+	.thread-page > .comment-form.composer-open {
+		display: block;
+	}
+
+	.thread-page > .comment-form.composer-open {
+		position: fixed;
+		right: 0;
+		bottom: 0;
+		left: 0;
+		z-index: 20;
+		/* app.js caps the height to the visible part of the screen, which is
+		   smaller while the on-screen keyboard is open. */
+		max-height: 85dvh;
+		margin: 0;
+		padding: 0 10px calc(10px + env(safe-area-inset-bottom));
+		border-top: 1px solid var(--line);
+		background: var(--panel);
+		overflow-y: auto;
+	}
+
+	.thread-page > .comment-form.composer-open .panel-head {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin: 0 -10px;
+		padding-left: 16px;
+		border-bottom: 1px solid var(--line);
+		color: var(--muted);
+		font: 12px var(--font-mono);
+	}
+
+	/* The 44px touch target of the phone header buttons, flush with the
+	   screen edge. */
+	.thread-page > .comment-form.composer-open .panel-head .ib {
+		margin: 0 -10px 0 0;
+		border-radius: 0;
+	}
+
+	.thread-page > .comment-form.composer-open > .err {
+		margin: 8px 0 0;
+	}
+
+	/* The panel takes the dock's place. */
+	.thread-page:has(> .comment-form.composer-open) > .dock {
+		display: none;
 	}
 
 	.thread-page {

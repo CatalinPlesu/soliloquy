@@ -67,7 +67,14 @@
 	{{if .Visitor}}
 	<p class="login-prompt"><a class="btn" href="/login">Log in to comment</a></p>
 	{{else}}
-	<form class="comment-form" id="comment-form" method="post" action="/threads/{{.Thread.PublicID}}/comments" aria-label="Add a comment">
+	{{/* A failed submit comes back with the typed text, so on phones the form
+	     must open as the panel by itself to show it; app.js opens it the same way. */}}
+	<form class="comment-form{{if or .CommentError .CommentBody}} composer-open{{end}}" id="comment-form" method="post" action="/threads/{{.Thread.PublicID}}/comments" aria-label="Add a comment">
+		<div class="panel-head">
+			<span>add a comment</span>
+			<span class="sp"></span>
+			<button class="ib" type="button" data-panel-close aria-label="Close" hidden><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"></path></svg></button>
+		</div>
 		{{if .CommentError}}<p class="err" role="alert">{{.CommentError}}</p>{{end}}
 		<div class="editor">
 			<div class="tabs" role="tablist" hidden data-tabs>
@@ -101,7 +108,7 @@
 
 	{{if not .Visitor}}
 	<div class="dock">
-		<a class="fake" href="#comment-form">add a comment…</a>
+		<a class="fake" href="#comment-form" data-comment-dock>add a comment…</a>
 	</div>
 	{{end}}
 </div>

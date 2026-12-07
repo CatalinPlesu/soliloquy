@@ -622,6 +622,128 @@ document.addEventListener("click", (event) => {
 	}
 });
 
+// On phones the thread page's comment form is a panel on the bottom edge of
+// the screen, which the dock opens; the design has no top form there. The
+// stylesheet hides the form at that width and lays it out as a panel while it
+// has the class "composer-open", so this only adds and removes that class on
+// the one form element. The draft, counter, preview and the error of a failed
+// submit therefore work in the panel exactly as on the desktop form, and
+// closing it keeps the typed text. Without the script the dock link still
+// works, since its target shows the form in the flow of the page.
+const commentPanelForm = document.getElementById("comment-form");
+const commentPanelDock = document.querySelector("[data-comment-dock]");
+const phoneScreen = window.matchMedia("(max-width: 640px)");
+
+// The close button is hidden in the HTML, so a page without the script never
+// shows a button that does nothing.
+if (commentPanelForm) {
+	commentPanelForm.querySelector("[data-panel-close]").hidden = false;
+}
+
+// dropCommentHash removes "#comment-form" from the address. The stylesheet
+// shows the form in the flow of the page while it is the URL target, which is
+// the fallback without the script; with the script the panel replaces that,
+// and a leftover target would show the form twice.
+function dropCommentHash() {
+	if (location.hash === "#comment-form") {
+		history.replaceState(null, "", location.pathname + location.search);
+	}
+}
+
+// placeCommentPanel pins the panel to the bottom of the visible part of the
+// screen and caps its height to it. A phone with the on-screen keyboard open
+// keeps its layout viewport and only shrinks the visual one, so a panel
+// pinned with "bottom: 0" would sit behind the keyboard. With no keyboard
+// the two viewports match, which gives the stylesheet's own values.
+function placeCommentPanel() {
+	if (!commentPanelForm || !commentPanelForm.classList.contains("composer-open")) {
+		return;
+	}
+	const viewport = window.visualViewport;
+	const hidden = window.innerHeight - viewport.height - viewport.offsetTop;
+	commentPanelForm.style.bottom = hidden + "px";
+	commentPanelForm.style.maxHeight = Math.round(viewport.height * 0.85) + "px";
+}
+
+// unplaceCommentPanel drops the inline placement, so the stylesheet alone
+// decides how the form looks: as the plain form once the panel is closed or
+// the screen is wider than the phone layout.
+function unplaceCommentPanel() {
+	if (commentPanelForm) {
+		commentPanelForm.style.removeProperty("bottom");
+		commentPanelForm.style.removeProperty("max-height");
+	}
+}
+
+function openCommentPanel() {
+	// Wider screens show the form in the page and have no panel or dock.
+	if (!commentPanelForm || !phoneScreen.matches) {
+		return;
+	}
+	commentPanelForm.classList.add("composer-open");
+	dropCommentHash();
+	placeCommentPanel();
+	const field = commentPanelForm.querySelector('textarea[name="body"]');
+	// The panel reopens on the tab it was closed on, and a textarea hidden
+	// by the preview tab can take neither the focus nor the keyboard.
+	if (field.hidden) {
+		commentPanelForm.querySelector('[data-tab="write"]').click();
+	}
+	// A phone opens the keyboard only for a focus that happens inside the tap
+	// or click itself, so the focus is here and not in a later event. The
+	// page is not scrolled, so the reading position stays where it was.
+	field.focus({ preventScroll: true });
+}
+
+function closeCommentPanel() {
+	if (!commentPanelForm || !commentPanelForm.classList.contains("composer-open")) {
+		return;
+	}
+	// The text stays in the textarea, so the dock opens the panel as it was
+	// left. Focus goes back to the dock, which is where the panel opened from.
+	commentPanelForm.classList.remove("composer-open");
+	dropCommentHash();
+	unplaceCommentPanel();
+	commentPanelDock.focus();
+}
+
+document.addEventListener("click", (event) => {
+	const dock = event.target.closest("[data-comment-dock]");
+	if (!dock || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+		return;
+	}
+	openCommentPanel();
+	event.preventDefault();
+});
+
+document.addEventListener("click", (event) => {
+	if (event.target.closest("[data-panel-close]")) {
+		closeCommentPanel();
+	}
+});
+
+// Escape closes the panel only from inside the form, so it does not close
+// the panel while the viewer dismisses something else on the page.
+if (commentPanelForm) {
+	commentPanelForm.addEventListener("keydown", (event) => {
+		if (event.key === "Escape") {
+			closeCommentPanel();
+		}
+	});
+}
+
+phoneScreen.addEventListener("change", (event) => {
+	if (!event.matches) {
+		unplaceCommentPanel();
+	}
+});
+
+// Browsers without the visual viewport keep the stylesheet's placement.
+if (window.visualViewport) {
+	window.visualViewport.addEventListener("resize", placeCommentPanel);
+	window.visualViewport.addEventListener("scroll", placeCommentPanel);
+}
+
 // Quote selected text from a comment or the thread body into the reply box.
 // Selecting alone inserts nothing: a floating button appears just below the
 // selection and only a click on it inserts a quote. One button serves the
@@ -1094,6 +1216,11 @@ quoteButton.addEventListener("click", () => {
 		selection.removeAllRanges();
 	}
 	if (state && state.target.isConnected) {
+		// Quoting the thread body goes to the top form, which on phones is a
+		// closed panel, so the quote would land in a hidden textarea.
+		if (state.target.form === commentPanelForm) {
+			openCommentPanel();
+		}
 		insertQuote(state.target, state.text);
 	}
 });
