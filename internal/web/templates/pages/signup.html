@@ -4,7 +4,7 @@
 	<form class="card auth-card" method="post" action="/invite/{{.Token}}" aria-label="Create your account">
 		<div class="auth-fields">
 			<div class="inv">
-				<div><b>{{.Inviter}}</b> invited you. This link works once and expires in {{.DaysLeft}} {{if eq .DaysLeft 1}}day{{else}}days{{end}}.</div>
+				<div><b>{{.Inviter}}</b> invited you. This link {{if .SingleUse}}works once and {{end}}expires in {{.DaysLeft}} {{if eq .DaysLeft 1}}day{{else}}days{{end}}.</div>
 				<pre class="tree">{{range .Chain}}{{.Prefix}}{{if .You}}<b>{{.Name}}</b>{{else}}{{.Name}}{{end}}
 {{end}}</pre>
 			</div>

@@ -39,22 +39,28 @@ threads must be comfortable to write and to read.
 - **Delete own account:** a user can delete their own account.
   - Their threads and comments stay. The author shows as "[deleted user]".
   - Their votes stay.
-  - Their sessions, notifications and unused invites are removed.
+  - Their sessions and notifications are removed. Their unused invites are
+    removed and their other invite links stop working.
   - The username stays reserved. Nobody can register it again.
   - In the invite tree, the account shows as "[deleted user]". The people it
     invited keep their place.
 - Any user can create an invite link.
-  - Each link works once.
-  - Each link expires 7 days after it is created.
+  - When creating a link, the user chooses how many people may use it (1, 5
+    or 25) and how many days it lasts (1, 7 or 30). The defaults are 1 use
+    and 7 days.
   - There is no limit on how many invites a user can create.
-  - A page lists the user's unused, unexpired invite links. Users cannot
-    cancel invites.
+  - A page lists the user's links. Each shows how many uses are taken, who
+    used it and when it expires. Deleted accounts show as "[deleted user]".
+  - A user can revoke their own links that can still be used. A revoked link
+    shows when it was revoked. People who already joined through a link keep
+    their accounts.
 - The system records who invited each user.
 - **First admin:** when the app starts with an empty database, it prints a
-  one-time admin invite URL to the log.
+  one-time admin invite URL to the log. It works once and expires after 7
+  days.
 - **Password reset:** an admin can create a one-time reset link for a user. It
-  follows the same single-use and 7-day expiry rules as invites. When the link
-  is used, the user's password changes and all of their sessions end.
+  is single-use and expires after 7 days. When the link is used, the user's
+  password changes and all of their sessions end.
 - **Login throttling:** after each failed login for a username, the next try
   for that username must wait longer. The wait doubles each time, up to about
   one minute. A successful login resets the wait. This state is kept in memory
@@ -210,8 +216,8 @@ push for each new thread, if the user turns it on.
 An admin can:
 
 - delete any thread or comment,
-- disable a user. This ends the user's sessions, blocks login, and cancels the
-  user's unused invites. People that user invited keep their accounts.
+- disable a user. This ends the user's sessions, blocks login, and stops the
+  user's invite links. People that user invited keep their accounts.
 - create a password reset link for a user,
 - make another user an admin, or remove admin rights from another user. An
   admin cannot remove their own admin rights, so there is always at least one
@@ -302,7 +308,11 @@ Flags or environment variables:
   posts only, admin actions for admins only.
 - Public mode is read-only. The server allows only the front page, thread
   pages and search for visitors, and sends every write to the login page.
-- Invite and reset tokens are random, single-use and expire.
+- Invite and reset tokens are random and expire. The server only accepts a
+  signup while the invite has uses left, has not expired and has not been
+  revoked, even when two people sign up at the same moment.
+- Invite uses are chosen from fixed options (1, 5 or 25 uses, 1, 7 or 30
+  days). The server rejects any other value.
 - Known trade-off: per-username throttling lets an attacker lock a known user
   out for about a minute at a time. This is acceptable for a private forum.
 - Known trade-off: any user can invite anyone. The answer is the public invite
@@ -334,5 +344,6 @@ Flags or environment variables:
 - Disabling a whole invite subtree in one action.
 - Vote-based ranking of the front page.
 - Running more than one instance.
-- Cancelling invites.
+- Unlimited uses or links that never expire.
+- Editing a link after it is created.
 - A global dark mode toggle; themes are per account.

@@ -54,7 +54,7 @@ func TestSignupInviteAndPasswordFlow(t *testing.T) {
 		t.Fatalf("signed-in home: status = %d, body = %q", response.Code, response.Body.String())
 	}
 
-	response = postForm(t, server, "/invites", nil, adminCookie)
+	response = postForm(t, server, "/invites", url.Values{"uses": {"1"}, "days": {"7"}}, adminCookie)
 	if response.Code != http.StatusSeeOther {
 		t.Fatalf("create invite status = %d, want %d", response.Code, http.StatusSeeOther)
 	}

@@ -115,7 +115,7 @@ func TestAdminDisablesUser(t *testing.T) {
 	bob := createTestUser(t, server, "bob", false)
 	adminCookie := signIn(t, server, admin)
 	bobCookie := signIn(t, server, bob)
-	if err := server.db.CreateInvite(context.Background(), "bob-invite", &bob.ID, false, server.now()); err != nil {
+	if err := server.db.CreateInvite(context.Background(), "bob-invite", &bob.ID, false, 1, db.InviteLifetime, server.now()); err != nil {
 		t.Fatalf("create bob invite: %v", err)
 	}
 
@@ -164,7 +164,7 @@ func TestAdminEnablesUser(t *testing.T) {
 	bob := createTestUser(t, server, "bob", false)
 	carol := createTestUser(t, server, "carol", false)
 	adminCookie := signIn(t, server, admin)
-	if err := server.db.CreateInvite(context.Background(), "bob-invite", &bob.ID, false, server.now()); err != nil {
+	if err := server.db.CreateInvite(context.Background(), "bob-invite", &bob.ID, false, 1, db.InviteLifetime, server.now()); err != nil {
 		t.Fatalf("create bob invite: %v", err)
 	}
 

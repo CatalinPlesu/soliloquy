@@ -2,7 +2,10 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 )
@@ -28,7 +31,7 @@ func TestInviteSingleUse(t *testing.T) {
 	}
 
 	const token = "invite-token"
-	if err := database.CreateInvite(ctx, token, &inviter.ID, false, now); err != nil {
+	if err := database.CreateInvite(ctx, token, &inviter.ID, false, 1, InviteLifetime, now); err != nil {
 		t.Fatalf("create invite: %v", err)
 	}
 
@@ -79,7 +82,7 @@ func TestInviteExpiresAfterSevenDays(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create inviter: %v", err)
 	}
-	if err := database.CreateInvite(ctx, "invite-token", &inviter.ID, false, now); err != nil {
+	if err := database.CreateInvite(ctx, "invite-token", &inviter.ID, false, 1, InviteLifetime, now); err != nil {
 		t.Fatalf("create invite: %v", err)
 	}
 
@@ -270,6 +273,203 @@ func TestChangePasswordKeepsCurrentSession(t *testing.T) {
 	}
 	if updated.PasswordHash != "new-hash" {
 		t.Errorf("password hash = %q, want new-hash", updated.PasswordHash)
+	}
+}
+
+func TestInviteMultiUseAdmitsOnlyItsLimit(t *testing.T) {
+	database := migratedTestDB(t)
+	ctx := context.Background()
+	now := time.Unix(1_700_000_000, 0).UTC()
+
+	inviter, err := database.CreateUser(ctx, "alice", "hash", false, nil, now)
+	if err != nil {
+		t.Fatalf("create inviter: %v", err)
+	}
+
+	const token = "five-use-token"
+	if err := database.CreateInvite(ctx, token, &inviter.ID, false, 5, InviteLifetime, now); err != nil {
+		t.Fatalf("create invite: %v", err)
+	}
+
+	for i := range 5 {
+		username := fmt.Sprintf("user%d", i)
+		user, err := database.RedeemInvite(ctx, token, username, "hash", now)
+		if err != nil {
+			t.Fatalf("RedeemInvite %s: %v", username, err)
+		}
+		if user.InvitedBy == nil || *user.InvitedBy != inviter.ID {
+			t.Errorf("%s: InvitedBy = %v, want %d", username, user.InvitedBy, inviter.ID)
+		}
+	}
+
+	if _, err := database.RedeemInvite(ctx, token, "user6", "hash", now); !errors.Is(err, ErrInviteInvalid) {
+		t.Errorf("sixth RedeemInvite error = %v, want ErrInviteInvalid", err)
+	}
+	if _, err := database.ActiveInvite(ctx, token, now); !errors.Is(err, ErrInviteInvalid) {
+		t.Errorf("ActiveInvite on exhausted link error = %v, want ErrInviteInvalid", err)
+	}
+	assertCount(t, database, `SELECT COUNT(*) FROM users WHERE username = 'user6'`, 0, 0)
+	assertCount(t, database, `SELECT COUNT(*) FROM invite_uses WHERE token = ?`, token, 5)
+
+	invites, err := database.ListInvites(ctx, inviter.ID)
+	if err != nil {
+		t.Fatalf("ListInvites: %v", err)
+	}
+	if len(invites) != 1 {
+		t.Fatalf("ListInvites returned %d invites, want 1", len(invites))
+	}
+	invite := invites[0]
+	if invite.MaxUses != 5 || invite.UseCount != 5 || len(invite.Uses) != 5 {
+		t.Fatalf("invite = max %d, count %d, %d uses; want 5 of each", invite.MaxUses, invite.UseCount, len(invite.Uses))
+	}
+	if invite.Uses[0].Username != "user0" || invite.Uses[4].Username != "user4" {
+		t.Errorf("uses = %v, want user0 first and user4 last", invite.Uses)
+	}
+}
+
+// Concurrent signups with one link must never take it past its limit. The
+// claims are serialized by the write lock, so every attempt either takes one
+// of the uses or is refused.
+func TestInviteConcurrentRedemptionsRespectLimit(t *testing.T) {
+	database := migratedTestDB(t)
+	ctx := context.Background()
+	now := time.Unix(1_700_000_000, 0).UTC()
+
+	inviter, err := database.CreateUser(ctx, "alice", "hash", false, nil, now)
+	if err != nil {
+		t.Fatalf("create inviter: %v", err)
+	}
+	const token = "raced-token"
+	if err := database.CreateInvite(ctx, token, &inviter.ID, false, 5, InviteLifetime, now); err != nil {
+		t.Fatalf("create invite: %v", err)
+	}
+
+	const attempts = 20
+	errs := make(chan error, attempts)
+	var wg sync.WaitGroup
+	for i := range attempts {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := database.RedeemInvite(ctx, token, fmt.Sprintf("racer%d", i), "hash", now)
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+
+	accepted := 0
+	for err := range errs {
+		switch {
+		case err == nil:
+			accepted++
+		case errors.Is(err, ErrInviteInvalid):
+		default:
+			t.Errorf("unexpected RedeemInvite error: %v", err)
+		}
+	}
+	if accepted != 5 {
+		t.Errorf("accepted %d signups through a 5-use link, want 5", accepted)
+	}
+	assertCount(t, database, `SELECT use_count FROM invites WHERE token = ?`, token, 5)
+	assertCount(t, database, `SELECT COUNT(*) FROM users WHERE username LIKE 'racer%'`, 0, 5)
+}
+
+func TestRevokeInviteKeepsPartiallyUsedLink(t *testing.T) {
+	database := migratedTestDB(t)
+	ctx := context.Background()
+	now := time.Unix(1_700_000_000, 0).UTC()
+
+	inviter, err := database.CreateUser(ctx, "alice", "hash", false, nil, now)
+	if err != nil {
+		t.Fatalf("create inviter: %v", err)
+	}
+	other, err := database.CreateUser(ctx, "mallory", "hash", false, nil, now)
+	if err != nil {
+		t.Fatalf("create other user: %v", err)
+	}
+
+	if err := database.CreateInvite(ctx, "shared", &inviter.ID, false, 5, InviteLifetime, now); err != nil {
+		t.Fatalf("create shared invite: %v", err)
+	}
+	if _, err := database.RedeemInvite(ctx, "shared", "bob", "hash", now); err != nil {
+		t.Fatalf("redeem shared: %v", err)
+	}
+	if err := database.CreateInvite(ctx, "fresh", &inviter.ID, false, 1, InviteLifetime, now); err != nil {
+		t.Fatalf("create fresh invite: %v", err)
+	}
+	if err := database.CreateInvite(ctx, "stale", &inviter.ID, false, 5, time.Hour, now); err != nil {
+		t.Fatalf("create stale invite: %v", err)
+	}
+
+	// Only the creator may revoke.
+	if err := database.RevokeInvite(ctx, "shared", other.ID, now.Add(time.Minute)); err != nil {
+		t.Fatalf("RevokeInvite by another user: %v", err)
+	}
+	if _, err := database.ActiveInvite(ctx, "shared", now.Add(time.Minute)); err != nil {
+		t.Fatalf("ActiveInvite after a stranger's revoke: %v", err)
+	}
+
+	revokedAt := now.Add(2 * time.Hour)
+	if err := database.RevokeInvite(ctx, "shared", inviter.ID, revokedAt); err != nil {
+		t.Fatalf("RevokeInvite shared: %v", err)
+	}
+	if err := database.RevokeInvite(ctx, "fresh", inviter.ID, revokedAt); err != nil {
+		t.Fatalf("RevokeInvite fresh: %v", err)
+	}
+	if err := database.RevokeInvite(ctx, "stale", inviter.ID, revokedAt); err != nil {
+		t.Fatalf("RevokeInvite stale: %v", err)
+	}
+
+	// A link with uses keeps its row, its expiry and its history; it is
+	// marked as revoked instead.
+	if _, err := database.ActiveInvite(ctx, "shared", revokedAt); !errors.Is(err, ErrInviteInvalid) {
+		t.Errorf("ActiveInvite on revoked link error = %v, want ErrInviteInvalid", err)
+	}
+	var (
+		useCount  int
+		expiresAt int64
+		revoked   sql.NullInt64
+	)
+	if err := database.QueryRow(`SELECT use_count, expires_at, revoked_at FROM invites WHERE token = 'shared'`).Scan(&useCount, &expiresAt, &revoked); err != nil {
+		t.Fatalf("read revoked invite: %v", err)
+	}
+	if useCount != 1 || !revoked.Valid || revoked.Int64 != revokedAt.Unix() {
+		t.Errorf("revoked link = %d uses, revoked %v; want 1 use, revoked at %d", useCount, revoked, revokedAt.Unix())
+	}
+	if expiresAt != now.Add(InviteLifetime).Unix() {
+		t.Errorf("revoking moved the link's expiry to %d, want %d", expiresAt, now.Add(InviteLifetime).Unix())
+	}
+	assertCount(t, database, `SELECT COUNT(*) FROM invite_uses WHERE token = 'shared'`, 0, 1)
+
+	// A link nobody used is removed, as unused links always were.
+	assertCount(t, database, `SELECT COUNT(*) FROM invites WHERE token = 'fresh'`, 0, 0)
+
+	// A signup that captured its clock before the link was closed, and only
+	// reached the database afterwards, must still be refused.
+	if _, err := database.RedeemInvite(ctx, "shared", "carol", "hash", now.Add(time.Hour)); !errors.Is(err, ErrInviteInvalid) {
+		t.Errorf("RedeemInvite with a timestamp before the revoke error = %v, want ErrInviteInvalid", err)
+	}
+	assertCount(t, database, `SELECT use_count FROM invites WHERE token = 'shared'`, 0, 1)
+
+	// Revoking acts on links that can still be used only. The link that had
+	// already expired keeps its record as it was.
+	if err := database.QueryRow(`SELECT use_count, expires_at, revoked_at FROM invites WHERE token = 'stale'`).Scan(&useCount, &expiresAt, &revoked); err != nil {
+		t.Fatalf("read stale invite: %v", err)
+	}
+	if useCount != 0 || expiresAt != now.Add(time.Hour).Unix() || revoked.Valid {
+		t.Errorf("expired link after revoke = %d uses, expires %d, revoked %v; want untouched", useCount, expiresAt, revoked)
+	}
+
+	// Nothing is left to revoke.
+	if err := database.RevokeInvite(ctx, "shared", inviter.ID, now.Add(3*time.Hour)); err != nil {
+		t.Fatalf("second RevokeInvite: %v", err)
+	}
+	if err := database.QueryRow(`SELECT revoked_at FROM invites WHERE token = 'shared'`).Scan(&revoked); err != nil {
+		t.Fatalf("read twice-revoked invite: %v", err)
+	}
+	if revoked.Int64 != revokedAt.Unix() {
+		t.Errorf("revoking a closed link moved its revoke time to %d", revoked.Int64)
 	}
 }
 

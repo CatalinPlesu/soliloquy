@@ -13,7 +13,18 @@
 	<section class="panel" aria-labelledby="invite-heading">
 		<div class="panel-head">
 			<h2 class="label" id="invite-heading">invite someone</h2>
-			<form class="inline-form" method="post" action="/invites">
+			{{/* Each option names its own limit, so the selects need no visible label. */}}
+			<form class="invite-form" method="post" action="/invites">
+				<select name="uses" aria-label="How many people may use the link">
+					<option value="1" selected>1 use</option>
+					<option value="5">5 uses</option>
+					<option value="25">25 uses</option>
+				</select>
+				<select name="days" aria-label="How many days the link lasts">
+					<option value="1">1 day</option>
+					<option value="7" selected>7 days</option>
+					<option value="30">30 days</option>
+				</select>
 				<button class="btn pri" type="submit">+ new invite link</button>
 			</form>
 		</div>
@@ -22,7 +33,7 @@
 			<code>{{.NewestURL}}</code>
 			<button class="btn" type="button" data-copy="{{.NewestURL}}">copy</button>
 		</div>
-		<p class="hint">Works once. Expires in 7 days. You show as their inviter in the tree.</p>
+		<p class="hint">{{if eq .NewestUses 1}}Works once.{{else}}Works up to {{.NewestUses}} times.{{end}} Expires in {{.NewestDays}} {{if eq .NewestDays 1}}day{{else}}days{{end}}. You show as their inviter in the tree.</p>
 		{{else}}
 		<p class="hint">Create a link to invite someone.</p>
 		{{end}}
@@ -52,7 +63,8 @@
 			{{range .Links}}
 			<li>
 				<span class="k">{{if .Available}}<a href="{{.URL}}" title="{{.URL}}">{{.Short}}</a>{{else}}{{.Short}}{{end}}</span>
-				<span class="s">{{if .Used}}<span class="ok">used</span> by {{.UsedByName}}{{else}}{{.State}}{{end}}</span>
+				<span class="s">{{if .Used}}<span class="ok">used</span> by {{.UsedByName}}{{else}}{{.State}}{{if .UsedByNames}} · by {{.UsedByNames}}{{end}}{{end}}</span>
+				{{if .Available}}<form class="inline-form" method="post" action="/invites/{{.Token}}/revoke"><button class="btn" type="submit">revoke</button></form>{{end}}
 			</li>
 			{{end}}
 		</ul>

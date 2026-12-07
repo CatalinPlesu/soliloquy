@@ -2675,6 +2675,28 @@ a.btn.pri:hover {
 	text-align: right;
 }
 
+.invite-form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+/* The selects sit beside the button in the panel heading, so they take the
+   button's size instead of the full width form fields have. */
+.invite-form select {
+	width: auto;
+	height: 32px;
+	padding: 0 8px;
+	font: 500 13px var(--font-mono);
+}
+
+.il li .btn {
+	height: 24px;
+	padding: 0 8px;
+	font-size: 12px;
+}
+
 /* Admin users ------------------------------------------------------- */
 
 .admin-tools {

@@ -8,9 +8,10 @@ import (
 )
 
 // DeleteAccount soft-deletes a user's account and removes the private data
-// that should not outlive it: sessions, notifications, unused invites and
-// password resets, plus the push URL and feed token. Threads, comments and
-// votes stay so the forum keeps its history. The row stays, which also keeps
+// that should not outlive it: sessions, notifications, password resets and
+// unused invites, plus the push URL and feed token. Invite links with uses
+// are revoked instead of removed, so the people they brought in stay listed.
+// Threads, comments and votes stay so the forum keeps its history. The row stays, which also keeps
 // the username reserved and lets content show "[deleted user]".
 //
 // The last active admin cannot delete their account; ErrLastAdmin is returned
@@ -66,9 +67,7 @@ func (db *DB) DeleteAccount(ctx context.Context, userID int64, now time.Time) er
 	if _, err := tx.ExecContext(ctx, `DELETE FROM thread_follows WHERE user_id = ?`, userID); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `
-		DELETE FROM invites WHERE created_by = ? AND used_at IS NULL`, userID,
-	); err != nil {
+	if err := closeInvites(ctx, tx, "created_by = ?", []any{userID}, now.Unix(), false); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `
@@ -80,9 +79,11 @@ func (db *DB) DeleteAccount(ctx context.Context, userID int64, now time.Time) er
 	return tx.Commit()
 }
 
-// DisableUser stops a user from logging in, ends their sessions and cancels
-// their unused invites. It reports whether the account was newly disabled. The
-// last active admin cannot be disabled; ErrLastAdmin is returned in that case.
+// DisableUser stops a user from logging in, ends their sessions and closes
+// their invite links: unused ones are removed and the rest are revoked, so
+// the history of who joined through them stays. It reports whether the
+// account was newly disabled. The last active admin cannot be disabled;
+// ErrLastAdmin is returned in that case.
 func (db *DB) DisableUser(ctx context.Context, userID int64, now time.Time) (bool, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -123,9 +124,7 @@ func (db *DB) DisableUser(ctx context.Context, userID int64, now time.Time) (boo
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID); err != nil {
 		return false, err
 	}
-	if _, err := tx.ExecContext(ctx, `
-		DELETE FROM invites WHERE created_by = ? AND used_at IS NULL`, userID,
-	); err != nil {
+	if err := closeInvites(ctx, tx, "created_by = ?", []any{userID}, now.Unix(), false); err != nil {
 		return false, err
 	}
 

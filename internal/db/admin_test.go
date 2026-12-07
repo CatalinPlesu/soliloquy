@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 	"time"
@@ -105,13 +106,13 @@ func TestDeleteAccountRemovesPrivateDataAndKeepsContent(t *testing.T) {
 	}
 
 	usedInvite := "used-invite"
-	if err := database.CreateInvite(ctx, usedInvite, &bob.ID, false, now); err != nil {
+	if err := database.CreateInvite(ctx, usedInvite, &bob.ID, false, 1, InviteLifetime, now); err != nil {
 		t.Fatalf("create used invite: %v", err)
 	}
 	if _, err := database.RedeemInvite(ctx, usedInvite, "carol", "hash", now); err != nil {
 		t.Fatalf("redeem invite: %v", err)
 	}
-	if err := database.CreateInvite(ctx, "unused-invite", &bob.ID, false, now); err != nil {
+	if err := database.CreateInvite(ctx, "unused-invite", &bob.ID, false, 1, InviteLifetime, now); err != nil {
 		t.Fatalf("create unused invite: %v", err)
 	}
 	if err := database.CreatePasswordReset(ctx, "reset", bob.ID, now); err != nil {
@@ -133,7 +134,7 @@ func TestDeleteAccountRemovesPrivateDataAndKeepsContent(t *testing.T) {
 	assertCount(t, database, `SELECT COUNT(*) FROM sessions WHERE user_id = ?`, bob.ID, 0)
 	assertCount(t, database, `SELECT COUNT(*) FROM notifications WHERE recipient_id = ?`, bob.ID, 0)
 	assertCount(t, database, `SELECT COUNT(*) FROM thread_follows WHERE user_id = ?`, bob.ID, 0)
-	assertCount(t, database, `SELECT COUNT(*) FROM invites WHERE created_by = ? AND used_at IS NULL`, bob.ID, 0)
+	assertCount(t, database, `SELECT COUNT(*) FROM invites WHERE created_by = ? AND use_count = 0`, bob.ID, 0)
 	assertCount(t, database, `SELECT COUNT(*) FROM password_resets WHERE user_id = ? AND used_at IS NULL`, bob.ID, 0)
 
 	// The push URL and feed token are secrets and are cleared to their
@@ -160,7 +161,7 @@ func TestDeleteAccountRemovesPrivateDataAndKeepsContent(t *testing.T) {
 		t.Error("account deletion deleted the user's thread")
 	}
 	assertCount(t, database, `SELECT COUNT(*) FROM votes WHERE user_id = ?`, bob.ID, 1)
-	assertCount(t, database, `SELECT COUNT(*) FROM invites WHERE created_by = ? AND used_at IS NOT NULL`, bob.ID, 1)
+	assertCount(t, database, `SELECT COUNT(*) FROM invites WHERE created_by = ? AND use_count > 0`, bob.ID, 1)
 
 	// The username stays reserved.
 	if _, err := database.CreateUser(ctx, "bob", "hash", false, nil, now); !errors.Is(err, ErrUsernameTaken) {
@@ -251,7 +252,7 @@ func TestLastActiveAdminCannotBeDisabledOrDemoted(t *testing.T) {
 	}
 }
 
-func TestDisableUserEndsSessionsAndCancelsUnusedInvites(t *testing.T) {
+func TestDisableUserEndsSessionsAndClosesInvites(t *testing.T) {
 	database := migratedTestDB(t)
 	ctx := context.Background()
 	now := time.Unix(1_700_000_000, 0).UTC()
@@ -263,17 +264,29 @@ func TestDisableUserEndsSessionsAndCancelsUnusedInvites(t *testing.T) {
 	if err := database.CreateSession(ctx, user.ID, "session", now, now.Add(time.Hour)); err != nil {
 		t.Fatalf("create session: %v", err)
 	}
-	if err := database.CreateInvite(ctx, "unused", &user.ID, false, now); err != nil {
+	if err := database.CreateInvite(ctx, "unused", &user.ID, false, 1, InviteLifetime, now); err != nil {
 		t.Fatalf("create unused invite: %v", err)
 	}
-	if err := database.CreateInvite(ctx, "used", &user.ID, false, now); err != nil {
+	if err := database.CreateInvite(ctx, "used", &user.ID, false, 1, InviteLifetime, now); err != nil {
 		t.Fatalf("create used invite: %v", err)
 	}
 	if _, err := database.RedeemInvite(ctx, "used", "bob", "hash", now); err != nil {
 		t.Fatalf("redeem invite: %v", err)
 	}
+	if err := database.CreateInvite(ctx, "shared", &user.ID, false, 5, InviteLifetime, now); err != nil {
+		t.Fatalf("create partially used invite: %v", err)
+	}
+	if _, err := database.RedeemInvite(ctx, "shared", "carol", "hash", now); err != nil {
+		t.Fatalf("redeem shared invite: %v", err)
+	}
+	if err := database.CreateInvite(ctx, "lapsed", &user.ID, false, 5, time.Hour, now); err != nil {
+		t.Fatalf("create link that expires before the disable: %v", err)
+	}
+	if _, err := database.RedeemInvite(ctx, "lapsed", "erin", "hash", now); err != nil {
+		t.Fatalf("redeem lapsed invite: %v", err)
+	}
 
-	disabled, err := database.DisableUser(ctx, user.ID, now.Add(time.Minute))
+	disabled, err := database.DisableUser(ctx, user.ID, now.Add(2*time.Hour))
 	if err != nil || !disabled {
 		t.Fatalf("DisableUser: disabled = %v, err = %v", disabled, err)
 	}
@@ -286,8 +299,39 @@ func TestDisableUserEndsSessionsAndCancelsUnusedInvites(t *testing.T) {
 	}
 
 	assertCount(t, database, `SELECT COUNT(*) FROM sessions WHERE user_id = ?`, user.ID, 0)
-	assertCount(t, database, `SELECT COUNT(*) FROM invites WHERE created_by = ? AND used_at IS NULL`, user.ID, 0)
-	assertCount(t, database, `SELECT COUNT(*) FROM invites WHERE created_by = ? AND used_at IS NOT NULL`, user.ID, 1)
+	assertCount(t, database, `SELECT COUNT(*) FROM invites WHERE created_by = ? AND use_count = 0`, user.ID, 0)
+
+	// The partially used link is closed, not removed: who joined through it
+	// stays on record, and its remaining uses are gone.
+	var (
+		useCount  int
+		revokedAt sql.NullInt64
+	)
+	if err := database.QueryRow(`SELECT use_count, revoked_at FROM invites WHERE token = 'shared'`).Scan(&useCount, &revokedAt); err != nil {
+		t.Fatalf("read shared invite: %v", err)
+	}
+	if useCount != 1 || !revokedAt.Valid || revokedAt.Int64 != now.Add(2*time.Hour).Unix() {
+		t.Errorf("shared link after disable = %d uses, revoked %v; want 1 use, revoked at disable time", useCount, revokedAt)
+	}
+	if _, err := database.ActiveInvite(ctx, "shared", now.Add(time.Minute)); !errors.Is(err, ErrInviteInvalid) {
+		t.Errorf("ActiveInvite on closed link error = %v, want ErrInviteInvalid", err)
+	}
+
+	// A signup that captured its clock before the member was disabled, and
+	// only reached the database afterwards, must still be refused.
+	if _, err := database.RedeemInvite(ctx, "shared", "dave", "hash", now.Add(30*time.Second)); !errors.Is(err, ErrInviteInvalid) {
+		t.Errorf("RedeemInvite with a timestamp before the disable error = %v, want ErrInviteInvalid", err)
+	}
+	assertCount(t, database, `SELECT use_count FROM invites WHERE token = 'shared'`, 0, 1)
+	assertCount(t, database, `SELECT COUNT(*) FROM invite_uses WHERE token = 'shared'`, 0, 1)
+
+	// The link that had already expired one hour before the disable is closed
+	// as well, so a signup with a clock from before its expiry is refused.
+	if _, err := database.RedeemInvite(ctx, "lapsed", "frank", "hash", now.Add(30*time.Minute)); !errors.Is(err, ErrInviteInvalid) {
+		t.Errorf("RedeemInvite with a timestamp before the link expired error = %v, want ErrInviteInvalid", err)
+	}
+	assertCount(t, database, `SELECT use_count FROM invites WHERE token = 'lapsed'`, 0, 1)
+	assertCount(t, database, `SELECT COUNT(*) FROM invite_uses WHERE token = 'lapsed'`, 0, 1)
 }
 
 func TestEnableUserReenablesDisabledAccount(t *testing.T) {
@@ -305,7 +349,7 @@ func TestEnableUserReenablesDisabledAccount(t *testing.T) {
 	if err := database.CreateSession(ctx, user.ID, "session", now, now.Add(time.Hour)); err != nil {
 		t.Fatalf("create session: %v", err)
 	}
-	if err := database.CreateInvite(ctx, "unused", &user.ID, false, now); err != nil {
+	if err := database.CreateInvite(ctx, "unused", &user.ID, false, 1, InviteLifetime, now); err != nil {
 		t.Fatalf("create unused invite: %v", err)
 	}
 	if _, err := database.DisableUser(ctx, user.ID, now.Add(time.Minute)); err != nil {
@@ -327,7 +371,7 @@ func TestEnableUserReenablesDisabledAccount(t *testing.T) {
 	// The disable already ended sessions and cancelled invites; enabling must
 	// not bring them back.
 	assertCount(t, database, `SELECT COUNT(*) FROM sessions WHERE user_id = ?`, user.ID, 0)
-	assertCount(t, database, `SELECT COUNT(*) FROM invites WHERE created_by = ? AND used_at IS NULL`, user.ID, 0)
+	assertCount(t, database, `SELECT COUNT(*) FROM invites WHERE created_by = ? AND use_count = 0`, user.ID, 0)
 
 	// Enabling an active, unknown or deleted account changes nothing.
 	if enabled, err := database.EnableUser(ctx, user.ID); err != nil || enabled {

@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/skorokithakis/soliloquy/internal/db"
 )
 
 func TestLoginPageDesign(t *testing.T) {
@@ -54,7 +56,7 @@ func TestLoginThrottleShowsCountdownButton(t *testing.T) {
 func TestInviteSignupPageShowsChainAndChecks(t *testing.T) {
 	server := newTestServer(t)
 	admin := createTestUser(t, server, "admin", true)
-	if err := server.db.CreateInvite(context.Background(), "join-token", &admin.ID, false, server.now()); err != nil {
+	if err := server.db.CreateInvite(context.Background(), "join-token", &admin.ID, false, 1, db.InviteLifetime, server.now()); err != nil {
 		t.Fatalf("CreateInvite: %v", err)
 	}
 
@@ -79,7 +81,7 @@ func TestInviteSignupChainIncludesAncestors(t *testing.T) {
 	server := newTestServer(t)
 	admin := createTestUser(t, server, "admin", true)
 	bob := createInvitedTestUser(t, server, "bob", false, admin)
-	if err := server.db.CreateInvite(context.Background(), "join-token", &bob.ID, false, server.now()); err != nil {
+	if err := server.db.CreateInvite(context.Background(), "join-token", &bob.ID, false, 1, db.InviteLifetime, server.now()); err != nil {
 		t.Fatalf("CreateInvite: %v", err)
 	}
 
@@ -98,7 +100,7 @@ func TestInviteUsernameCheckEndpoint(t *testing.T) {
 	server := newTestServer(t)
 	admin := createTestUser(t, server, "admin", true)
 	ctx := context.Background()
-	if err := server.db.CreateInvite(ctx, "join-token", &admin.ID, false, server.now()); err != nil {
+	if err := server.db.CreateInvite(ctx, "join-token", &admin.ID, false, 1, db.InviteLifetime, server.now()); err != nil {
 		t.Fatalf("CreateInvite: %v", err)
 	}
 
@@ -139,7 +141,7 @@ func TestInviteUsernameCheckEndpoint(t *testing.T) {
 func TestSignupRejectsPasswordMismatch(t *testing.T) {
 	server := newTestServer(t)
 	admin := createTestUser(t, server, "admin", true)
-	if err := server.db.CreateInvite(context.Background(), "join-token", &admin.ID, false, server.now()); err != nil {
+	if err := server.db.CreateInvite(context.Background(), "join-token", &admin.ID, false, 1, db.InviteLifetime, server.now()); err != nil {
 		t.Fatalf("CreateInvite: %v", err)
 	}
 
@@ -177,5 +179,21 @@ func TestResetPageUsesAuthCard(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("reset page does not contain %q", want)
 		}
+	}
+}
+
+func TestMultiUseSignupPageDoesNotSayWorksOnce(t *testing.T) {
+	server := newTestServer(t)
+	admin := createTestUser(t, server, "admin", true)
+	if err := server.db.CreateInvite(context.Background(), "join-token", &admin.ID, false, 5, db.InviteLifetime, server.now()); err != nil {
+		t.Fatalf("CreateInvite: %v", err)
+	}
+
+	body := doRequest(t, server, http.MethodGet, "/invite/join-token", nil, nil, "").Body.String()
+	if !strings.Contains(body, "invited you. This link expires in 7 days.") {
+		t.Errorf("signup page for a 5-use link does not describe the link:\n%s", body)
+	}
+	if strings.Contains(body, "works once") {
+		t.Error("signup page for a 5-use link says the link works once")
 	}
 }

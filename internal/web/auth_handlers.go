@@ -35,7 +35,10 @@ type signupPageData struct {
 	Username string
 	Inviter  string
 	DaysLeft int
-	Chain    []signupChainLine
+	// SingleUse is false for a link that admits more than one signup, which
+	// the page must not describe as working once.
+	SingleUse bool
+	Chain     []signupChainLine
 }
 
 func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
@@ -155,12 +158,13 @@ func (s *Server) handleSignupPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.render(w, "signup", signupPageData{
-		PageData: s.pageData(r, "Sign up"),
-		Token:    token,
-		Valid:    true,
-		Inviter:  inviter,
-		DaysLeft: daysLeft,
-		Chain:    chain,
+		PageData:  s.pageData(r, "Sign up"),
+		Token:     token,
+		Valid:     true,
+		Inviter:   inviter,
+		DaysLeft:  daysLeft,
+		SingleUse: invite.MaxUses == 1,
+		Chain:     chain,
 	})
 }
 
@@ -249,6 +253,7 @@ func (s *Server) renderSignup(w http.ResponseWriter, r *http.Request, status int
 		}
 		data.Inviter = inviter
 		data.DaysLeft = daysLeft
+		data.SingleUse = invite.MaxUses == 1
 		data.Chain = chain
 	}
 

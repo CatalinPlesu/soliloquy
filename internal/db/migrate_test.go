@@ -88,8 +88,8 @@ func TestEmbeddedMigrationsRun(t *testing.T) {
 	if err := database.Migrate(context.Background()); err != nil {
 		t.Fatalf("Migrate: %v", err)
 	}
-	if version := schemaVersion(t, database); version != 16 {
-		t.Fatalf("user_version = %d, want 16", version)
+	if version := schemaVersion(t, database); version != 17 {
+		t.Fatalf("user_version = %d, want 17", version)
 	}
 }
 
@@ -452,4 +452,74 @@ func schemaVersion(t *testing.T, database *DB) int {
 		t.Fatalf("read user_version: %v", err)
 	}
 	return version
+}
+
+// TestInviteUsesMigrationMovesRedemptions applies the schema as it was before
+// a link could admit more than one signup, records a redemption the old way,
+// then runs the current migrations. The use count and the redemption must
+// carry over, and a link nobody used must keep its token and expiry.
+func TestInviteUsesMigrationMovesRedemptions(t *testing.T) {
+	database := openTestDB(t)
+	ctx := context.Background()
+
+	entries, err := fs.Glob(migrationsFS, migrationsDir+"/*.sql")
+	if err != nil {
+		t.Fatalf("list migrations: %v", err)
+	}
+	before := fstest.MapFS{}
+	for _, entry := range entries {
+		if path.Base(entry) >= "0017_invite_uses.sql" {
+			continue
+		}
+		data, err := fs.ReadFile(migrationsFS, entry)
+		if err != nil {
+			t.Fatalf("read migration %q: %v", entry, err)
+		}
+		before[entry] = &fstest.MapFile{Data: data}
+	}
+	if err := migrate(ctx, database.DB, before); err != nil {
+		t.Fatalf("migrate before invite uses: %v", err)
+	}
+
+	if _, err := database.ExecContext(ctx, `
+		INSERT INTO users (id, username, password_hash, created_at)
+		VALUES (1, 'alice', 'hash', 1), (2, 'bob', 'hash', 10)`); err != nil {
+		t.Fatalf("insert users: %v", err)
+	}
+	if _, err := database.ExecContext(ctx, `
+		INSERT INTO invites (token, created_by, is_admin, created_at, expires_at, used_at, used_by)
+		VALUES
+			('used', 1, 0, 1, 604801, 10, 2),
+			('unused', 1, 0, 1, 604801, NULL, NULL)`); err != nil {
+		t.Fatalf("insert invites: %v", err)
+	}
+
+	if err := database.Migrate(ctx); err != nil {
+		t.Fatalf("migrate invite uses: %v", err)
+	}
+
+	var maxUses, useCount int
+	if err := database.QueryRowContext(ctx,
+		`SELECT max_uses, use_count FROM invites WHERE token = 'used'`).Scan(&maxUses, &useCount); err != nil {
+		t.Fatalf("read used invite: %v", err)
+	}
+	if maxUses != 1 || useCount != 1 {
+		t.Errorf("migrated used link = max %d, count %d; want 1 of 1 used", maxUses, useCount)
+	}
+	assertCount(t, database, `SELECT COUNT(*) FROM invite_uses WHERE token = 'used' AND user_id = 2 AND used_at = 10`, 0, 1)
+
+	var expiresAt int64
+	if err := database.QueryRowContext(ctx,
+		`SELECT expires_at, use_count FROM invites WHERE token = 'unused'`).Scan(&expiresAt, &useCount); err != nil {
+		t.Fatalf("read unused invite: %v", err)
+	}
+	if expiresAt != 604801 || useCount != 0 {
+		t.Errorf("migrated unused link = expires %d, count %d; want unchanged expiry and no uses", expiresAt, useCount)
+	}
+	assertCount(t, database, `SELECT COUNT(*) FROM invite_uses`, 0, 1)
+
+	// The old columns are gone, so nothing can record a second source of truth.
+	if _, err := database.ExecContext(ctx, `SELECT used_at FROM invites`); err == nil {
+		t.Error("invites still has used_at after the migration")
+	}
 }

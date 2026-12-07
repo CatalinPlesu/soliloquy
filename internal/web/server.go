@@ -208,6 +208,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /u/{username}", s.handleProfilePage)
 	mux.HandleFunc("GET /invites", s.handleInvitesPage)
 	mux.HandleFunc("POST /invites", s.handleCreateInvite)
+	mux.HandleFunc("POST /invites/{token}/revoke", s.handleRevokeInvite)
 	mux.HandleFunc("GET /admin/users", s.handleAdminUsersPage)
 	mux.HandleFunc("GET /admin/settings", s.handleAdminSettingsPage)
 	mux.HandleFunc("POST /admin/settings", s.handleAdminSettingsSave)
