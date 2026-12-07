@@ -25,7 +25,7 @@
 				<div class="term" role="group" aria-label="Your account">
 					<div><span class="ps">$</span> whoami</div>
 					<dl class="kv">
-						<dt>username</dt><dd>{{.CurrentUser.Username}} <span class="muted">(fixed)</span></dd>
+						<dt>username</dt><dd><a class="underline" href="/u/{{.CurrentUser.Username}}">{{.CurrentUser.Username}}</a> <span class="muted">(fixed)</span></dd>
 						<dt>role</dt><dd{{if eq .Role "admin"}} class="accent"{{end}}>{{.Role}}</dd>
 						<dt>joined</dt><dd>{{.Joined}}</dd>
 						<dt>invited by</dt><dd><a class="underline" href="/invites">{{.InvitedBy}}</a></dd>
@@ -36,7 +36,7 @@
 				<div class="sub">
 					<div class="sub-h">
 						<h3>about</h3>
-						<span class="where">shown on your profile</span>
+						<span class="where">shown on <a class="underline" href="/u/{{.CurrentUser.Username}}">your profile</a></span>
 					</div>
 					<form method="post" action="/account/about" aria-label="About">
 						<div class="editor">
