@@ -65,7 +65,7 @@
 						<span class="sp"></span>
 						<span class="pill" role="status" data-desktop-alerts-status hidden></span>
 					</div>
-					<p class="help">A system alert when something new comes in while the forum is open in a background tab.</p>
+					<p class="help">A system alert for replies, mentions and followed threads while the forum is open in a background tab.</p>
 					<div class="row">
 						<button class="btn" type="button" data-desktop-alerts hidden>turn on desktop alerts</button>
 					</div>
@@ -84,7 +84,7 @@
 						</div>
 						<p class="help">Anyone who knows the topic name can read the pushes, so use a name that is hard to guess. Clear the URL to stop pushes.</p>
 						<fieldset class="checks">
-							<legend>push me for</legend>
+							<legend>send to ntfy for</legend>
 							<label><input type="checkbox" name="ntfy_replies"{{if .NtfyReplies}} checked{{end}}> replies, mentions and followed threads</label>
 							<label><input type="checkbox" name="ntfy_threads"{{if .NtfyThreads}} checked{{end}}> new threads</label>
 						</fieldset>
