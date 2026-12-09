@@ -28,6 +28,11 @@ func TestOpenSignupIsHiddenWhenOff(t *testing.T) {
 	if response := doRequest(t, server, http.MethodGet, "/signup", nil, nil, ""); response.Code != http.StatusNotFound {
 		t.Errorf("GET /signup status = %d, want %d", response.Code, http.StatusNotFound)
 	}
+	// The check tells strangers whether a username exists, so it must not
+	// answer on a forum that never opened sign-up.
+	if response := doRequest(t, server, http.MethodGet, "/signup/check?username=eve", nil, nil, ""); response.Code != http.StatusNotFound {
+		t.Errorf("GET /signup/check status = %d, want %d", response.Code, http.StatusNotFound)
+	}
 
 	response := postForm(t, server, "/signup", url.Values{
 		"username":         {"eve"},
@@ -67,9 +72,8 @@ func TestOpenSignupCreatesAccountWithoutInviter(t *testing.T) {
 			t.Errorf("sign-up page does not contain %q", want)
 		}
 	}
-	// There is no invite, so there is no inviter, chain or live username
-	// check to show.
-	for _, unwanted := range []string{"invited you", "data-username-check", "expires in"} {
+	// There is no invite, so there is no inviter or chain to show.
+	for _, unwanted := range []string{"invited you", "expires in"} {
 		if strings.Contains(body, unwanted) {
 			t.Errorf("sign-up page contains %q without an invite", unwanted)
 		}

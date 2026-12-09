@@ -15,11 +15,11 @@
 
 			<div class="field">
 				<label for="username">pick a username</label>
-				<input id="username" class="inp" name="username" value="{{.Username}}" autocomplete="username" required autofocus{{if not .Open}} data-username-check data-check-url="/invite/{{.Token}}/check"{{end}}>
+				<input id="username" class="inp" name="username" value="{{.Username}}" autocomplete="username" required autofocus data-username-check data-check-url="{{if .Open}}/signup/check{{else}}/invite/{{.Token}}/check{{end}}">
 				<ul class="checks">
 					<li data-check="length">· 3 to 20 characters</li>
 					<li data-check="chars">· only a-z, 0-9, _ and -</li>
-					{{if not .Open}}<li data-check="available">· available</li>{{end}}
+					<li data-check="available">· available</li>
 					<li>· you cannot change it later</li>
 				</ul>
 			</div>

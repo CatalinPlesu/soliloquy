@@ -237,6 +237,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /logout", s.handleLogout)
 	mux.HandleFunc("GET /signup", s.handleOpenSignupPage)
 	mux.HandleFunc("POST /signup", s.handleOpenSignup)
+	mux.HandleFunc("GET /signup/check", s.handleOpenUsernameCheck)
 	mux.HandleFunc("GET /invite/{token}", s.handleSignupPage)
 	mux.HandleFunc("GET /invite/{token}/check", s.handleInviteUsernameCheck)
 	mux.HandleFunc("POST /invite/{token}", s.handleSignup)

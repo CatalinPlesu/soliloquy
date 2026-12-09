@@ -350,6 +350,13 @@ func (s *Server) handleInviteUsernameCheck(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	s.writeUsernameCheck(w, r)
+}
+
+// writeUsernameCheck answers a live username check. The invite and open
+// sign-up endpoints share it so their rules cannot drift apart; each endpoint
+// only decides whether the caller may ask at all.
+func (s *Server) writeUsernameCheck(w http.ResponseWriter, r *http.Request) {
 	response := usernameCheckResponse{}
 	username, err := auth.ValidateUsername(r.URL.Query().Get("username"))
 	if err == nil {

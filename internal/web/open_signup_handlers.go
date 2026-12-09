@@ -103,6 +103,17 @@ func (s *Server) handleOpenSignup(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
+// handleOpenUsernameCheck is the live username check for the open sign-up
+// page. It lets anyone learn whether a username exists while open sign-up is
+// on. The owner accepted this (SYM-364): submitting the form reveals the same
+// thing, and a limit loose enough for typing would not stop probing anyway.
+func (s *Server) handleOpenUsernameCheck(w http.ResponseWriter, r *http.Request) {
+	if !s.openSignupEnabled(w, r) {
+		return
+	}
+	s.writeUsernameCheck(w, r)
+}
+
 // openSignupEnabled returns false, after handling the response, when open
 // sign-ups are off. Both routes are 404 rather than a "sign-ups are closed"
 // page, so the site does not show a dead end to a visitor who found the URL.
