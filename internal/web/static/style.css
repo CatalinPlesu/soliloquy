@@ -2075,6 +2075,16 @@ nav.sub {
 	font: 12px/1.6 var(--font-mono);
 }
 
+/* The note sits outside the card, so a link inside it needs the accent to be
+   recognisable; inheriting the muted note colour would hide it. */
+.auth-note a {
+	color: var(--accent);
+}
+
+.auth-note a:hover {
+	text-decoration: underline;
+}
+
 .auth-fields .auth-note {
 	margin: 0;
 }

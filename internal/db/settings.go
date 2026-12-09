@@ -10,14 +10,19 @@ const DefaultForumName = "soliloquy"
 
 const (
 	settingPublic          = "public"
+	settingOpenSignup      = "open_signup"
 	settingForumName       = "forum_name"
 	settingDiscordWebhooks = "discord_webhooks"
 )
 
 // Settings holds the site-wide settings admins can change.
 type Settings struct {
-	Public    bool
-	ForumName string
+	Public bool
+	// OpenSignup lets anyone create an account without an invite. It is off by
+	// default, because a forum that starts private should stay that way until
+	// an admin decides otherwise.
+	OpenSignup bool
+	ForumName  string
 	// DiscordWebhooks are the webhook URLs new threads are posted to. An empty
 	// slice turns the feature off.
 	DiscordWebhooks []string
@@ -42,6 +47,8 @@ func (db *DB) Settings(ctx context.Context) (Settings, error) {
 		switch key {
 		case settingPublic:
 			settings.Public = value == "1"
+		case settingOpenSignup:
+			settings.OpenSignup = value == "1"
 		case settingForumName:
 			settings.ForumName = value
 		case settingDiscordWebhooks:
@@ -68,8 +75,14 @@ func (db *DB) SetSettings(ctx context.Context, settings Settings) error {
 		public = "1"
 	}
 
+	openSignup := "0"
+	if settings.OpenSignup {
+		openSignup = "1"
+	}
+
 	for key, value := range map[string]string{
 		settingPublic:          public,
+		settingOpenSignup:      openSignup,
 		settingForumName:       settings.ForumName,
 		settingDiscordWebhooks: strings.Join(settings.DiscordWebhooks, "\n"),
 	} {

@@ -30,8 +30,11 @@ type signupChainLine struct {
 
 type signupPageData struct {
 	PageData
-	Token    string
-	Valid    bool
+	Token string
+	Valid bool
+	// Open is set for sign-up without an invite. The page then hides the
+	// inviter and chain and posts to /signup instead of the invite route.
+	Open     bool
 	Username string
 	Inviter  string
 	DaysLeft int
@@ -168,6 +171,43 @@ func (s *Server) handleSignupPage(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// signupForm is the validated content of the shared sign-up form, which both
+// invite and open sign-ups use.
+type signupForm struct {
+	// RawUsername is what the visitor typed, so an invalid value can be shown
+	// back to them unchanged.
+	RawUsername string
+	// Username is the canonical form, after validation.
+	Username string
+	// PasswordHash is empty when the input was invalid.
+	PasswordHash string
+}
+
+// readSignupForm validates the username and the passwords and hashes the
+// password. It returns a message to show on the page when the input is
+// invalid. Callers check any rate limit before this, because hashing is the
+// expensive step.
+func readSignupForm(r *http.Request) (signupForm, string) {
+	form := signupForm{RawUsername: r.FormValue("username")}
+
+	username, err := auth.ValidateUsername(form.RawUsername)
+	if err != nil {
+		return form, err.Error()
+	}
+	form.Username = username
+
+	password := r.FormValue("password")
+	if password != r.FormValue("confirm_password") {
+		return form, "Passwords do not match."
+	}
+
+	form.PasswordHash, err = auth.HashPassword(password)
+	if err != nil {
+		return form, err.Error()
+	}
+	return form, ""
+}
+
 func (s *Server) handleSignup(w http.ResponseWriter, r *http.Request) {
 	token := r.PathValue("token")
 
@@ -182,33 +222,19 @@ func (s *Server) handleSignup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rawUsername := r.FormValue("username")
-
-	username, err := auth.ValidateUsername(rawUsername)
-	if err != nil {
-		s.renderSignup(w, r, http.StatusBadRequest, token, rawUsername, err.Error())
+	form, message := readSignupForm(r)
+	if message != "" {
+		s.renderSignup(w, r, http.StatusBadRequest, token, form.RawUsername, message)
 		return
 	}
 
-	password := r.FormValue("password")
-	if password != r.FormValue("confirm_password") {
-		s.renderSignup(w, r, http.StatusBadRequest, token, rawUsername, "Passwords do not match.")
-		return
-	}
-
-	passwordHash, err := auth.HashPassword(password)
-	if err != nil {
-		s.renderSignup(w, r, http.StatusBadRequest, token, rawUsername, err.Error())
-		return
-	}
-
-	user, err := s.db.RedeemInvite(r.Context(), token, username, passwordHash, s.now())
+	user, err := s.db.RedeemInvite(r.Context(), token, form.Username, form.PasswordHash, s.now())
 	switch {
 	case errors.Is(err, db.ErrInviteInvalid):
 		s.renderInvalidInvite(w, r, token)
 		return
 	case errors.Is(err, db.ErrUsernameTaken):
-		s.renderSignup(w, r, http.StatusBadRequest, token, username, "That username is already taken.")
+		s.renderSignup(w, r, http.StatusBadRequest, token, form.Username, "That username is already taken.")
 		return
 	case err != nil:
 		s.serverError(w, err)

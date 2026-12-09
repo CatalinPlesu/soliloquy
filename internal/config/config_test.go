@@ -86,6 +86,23 @@ func TestLoadRejectsInvalidBaseURL(t *testing.T) {
 	}
 }
 
+func TestClientIPHeader(t *testing.T) {
+	cfg, err := Load(nil, func(string) string { return "" })
+	if err != nil || cfg.ClientIPHeader != "" {
+		t.Fatalf("default: ClientIPHeader = %q, err = %v; want empty", cfg.ClientIPHeader, err)
+	}
+
+	cfg, err = Load(nil, lookup(map[string]string{EnvClientIPHeader: "  X-Real-IP  "}))
+	if err != nil || cfg.ClientIPHeader != "X-Real-IP" {
+		t.Fatalf("env: ClientIPHeader = %q, err = %v; want trimmed header", cfg.ClientIPHeader, err)
+	}
+
+	cfg, err = Load([]string{"-client-ip-header", " CF-Connecting-IP "}, func(string) string { return "" })
+	if err != nil || cfg.ClientIPHeader != "CF-Connecting-IP" {
+		t.Fatalf("flag: ClientIPHeader = %q, err = %v; want trimmed header", cfg.ClientIPHeader, err)
+	}
+}
+
 func lookup(env map[string]string) func(string) string {
 	return func(key string) string { return env[key] }
 }

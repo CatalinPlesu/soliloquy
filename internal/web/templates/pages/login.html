@@ -1,6 +1,6 @@
 {{define "content"}}
 <div class="auth-page auth-login">
-	<pre class="getty">a private forum · members only
+	<pre class="getty">{{if .OpenSignup}}a forum · open to all{{else}}a private forum · members only{{end}}
 tty1 · {{.Host}}</pre>
 
 	<form class="card auth-card" method="post" action="/login" aria-label="Log in">
@@ -19,6 +19,6 @@ tty1 · {{.Host}}</pre>
 		</div>
 	</form>
 
-	<p class="auth-note">No account? You need an invite link from a member.<br>Forgot your password? Ask an admin for a reset link.</p>
+	<p class="auth-note">{{if .OpenSignup}}No account? <a href="/signup">Sign up</a>.<br>{{else}}No account? You need an invite link from a member.<br>{{end}}Forgot your password? Ask an admin for a reset link.</p>
 </div>
 {{end}}

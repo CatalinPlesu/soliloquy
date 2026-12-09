@@ -206,6 +206,7 @@ func (s *Server) feedAccessError(w http.ResponseWriter, r *http.Request, err err
 
 func publicPath(r *http.Request) bool {
 	return r.URL.Path == "/login" ||
+		r.URL.Path == "/signup" ||
 		strings.HasPrefix(r.URL.Path, "/invite/") ||
 		strings.HasPrefix(r.URL.Path, "/reset/")
 }

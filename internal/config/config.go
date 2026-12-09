@@ -30,6 +30,10 @@ const (
 	// from the environment only: a flag would show up in the process listing.
 	// An empty value turns the endpoint off.
 	EnvMetricsToken = "SOLILOQUY_METRICS_TOKEN"
+	// EnvClientIPHeader is the header a reverse proxy sets with the real
+	// client address, such as X-Real-IP. Empty means the app uses the address
+	// of the connection itself, which is what it sees without a proxy.
+	EnvClientIPHeader = "SOLILOQUY_CLIENT_IP_HEADER"
 )
 
 // Config is the runtime configuration of the server.
@@ -48,6 +52,12 @@ type Config struct {
 	// MetricsToken is the bearer token clients must send to GET /metrics. It
 	// is empty when the endpoint is off.
 	MetricsToken string
+	// ClientIPHeader is the HTTP header that carries the real client address
+	// when the app runs behind a reverse proxy, for example X-Real-IP. It is
+	// empty when the app is not behind a proxy and should use the connection
+	// address. The value comes from the client if the app is reachable
+	// directly, so only rate limits may use it.
+	ClientIPHeader string
 }
 
 // Load reads configuration from environment variables and command-line
@@ -59,6 +69,9 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 		DBPath:       envOrDefault(getenv, EnvDBPath, DefaultDBPath),
 		BaseURL:      envOrDefault(getenv, EnvBaseURL, DefaultBaseURL),
 		MetricsToken: strings.TrimSpace(getenv(EnvMetricsToken)),
+		// Unlike a secret, the header name is harmless in the process
+		// listing, so it also has a flag.
+		ClientIPHeader: strings.TrimSpace(getenv(EnvClientIPHeader)),
 	}
 
 	if value := strings.TrimSpace(getenv(EnvAllowAnyOrigin)); value != "" {
@@ -73,6 +86,7 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 	flags.StringVar(&cfg.ListenAddr, "listen", cfg.ListenAddr, "listen address (env "+EnvListenAddr+")")
 	flags.StringVar(&cfg.DBPath, "db", cfg.DBPath, "SQLite database file path (env "+EnvDBPath+")")
 	flags.StringVar(&cfg.BaseURL, "base-url", cfg.BaseURL, "public base URL used to build links (env "+EnvBaseURL+")")
+	flags.StringVar(&cfg.ClientIPHeader, "client-ip-header", cfg.ClientIPHeader, "header a reverse proxy sets with the real client address (env "+EnvClientIPHeader+")")
 
 	flags.BoolVar(&cfg.AllowAnyOrigin, "allow-any-origin", cfg.AllowAnyOrigin, "accept POST requests from any Origin; disables CSRF protection, for QA only (env "+EnvAllowAnyOrigin+")")
 
@@ -108,6 +122,8 @@ func (c *Config) validate() error {
 	if base.Host == "" {
 		return fmt.Errorf("invalid base URL %q: host must not be empty", c.BaseURL)
 	}
+
+	c.ClientIPHeader = strings.TrimSpace(c.ClientIPHeader)
 
 	return nil
 }

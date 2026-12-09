@@ -1,23 +1,25 @@
 {{define "content"}}
 <div class="auth-page auth-join">
 	{{if .Valid}}
-	<form class="card auth-card" method="post" action="/invite/{{.Token}}" aria-label="Create your account">
+	<form class="card auth-card" method="post" action="{{if .Open}}/signup{{else}}/invite/{{.Token}}{{end}}" aria-label="Create your account">
 		<div class="auth-fields">
+			{{if not .Open}}
 			<div class="inv">
 				<div><b>{{.Inviter}}</b> invited you. This link {{if .SingleUse}}works once and {{end}}expires in {{.DaysLeft}} {{if eq .DaysLeft 1}}day{{else}}days{{end}}.</div>
 				<pre class="tree">{{range .Chain}}{{.Prefix}}{{if .You}}<b>{{.Name}}</b>{{else}}{{.Name}}{{end}}
 {{end}}</pre>
 			</div>
+			{{end}}
 
 			{{if .Error}}<div class="err" role="alert"><span aria-hidden="true">!</span><span>{{.Error}}</span></div>{{end}}
 
 			<div class="field">
 				<label for="username">pick a username</label>
-				<input id="username" class="inp" name="username" value="{{.Username}}" autocomplete="username" required autofocus data-username-check data-check-url="/invite/{{.Token}}/check">
+				<input id="username" class="inp" name="username" value="{{.Username}}" autocomplete="username" required autofocus{{if not .Open}} data-username-check data-check-url="/invite/{{.Token}}/check"{{end}}>
 				<ul class="checks">
 					<li data-check="length">· 3 to 20 characters</li>
 					<li data-check="chars">· only a-z, 0-9, _ and -</li>
-					<li data-check="available">· available</li>
+					{{if not .Open}}<li data-check="available">· available</li>{{end}}
 					<li>· you cannot change it later</li>
 				</ul>
 			</div>

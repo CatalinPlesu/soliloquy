@@ -17,6 +17,9 @@ func TestSettingsDefaultsAndRoundTrip(t *testing.T) {
 	if settings.Public {
 		t.Error("public defaults to on, want off")
 	}
+	if settings.OpenSignup {
+		t.Error("open sign-up defaults to on, want off")
+	}
 	if settings.ForumName != DefaultForumName {
 		t.Errorf("forum name = %q, want %q", settings.ForumName, DefaultForumName)
 	}
@@ -26,6 +29,7 @@ func TestSettingsDefaultsAndRoundTrip(t *testing.T) {
 
 	want := Settings{
 		Public:          true,
+		OpenSignup:      true,
 		ForumName:       "The Forum",
 		DiscordWebhooks: []string{"https://discord.com/api/webhooks/1/aaa", "https://discord.com/api/webhooks/2/bbb"},
 	}

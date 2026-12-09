@@ -22,8 +22,10 @@
 			<h2 class="label" id="public-heading">visibility</h2>
 			<div class="checkbox-row">
 				<label><input type="checkbox" name="public"{{if .Public}} checked{{end}}> public forum</label>
+				<label><input type="checkbox" name="open_signup"{{if .OpenSignup}} checked{{end}}> open sign-up</label>
 			</div>
-			<p class="hint">Turning this on makes all existing threads and comments visible to anyone without an account.</p>
+			<p class="hint">Turning public on makes all existing threads and comments visible to anyone without an account.</p>
+			<p class="hint">Open sign-up lets anyone create an account without an invite, up to 3 an hour from one address.</p>
 		</section>
 
 		<section class="panel account-section" aria-labelledby="discord-heading">

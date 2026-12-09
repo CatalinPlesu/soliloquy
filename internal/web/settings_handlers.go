@@ -13,6 +13,7 @@ const maxForumNameLength = 40
 type adminSettingsPageData struct {
 	PageData
 	Public          bool
+	OpenSignup      bool
 	ForumName       string
 	DiscordWebhooks string
 	// DiscordTestResult is set after the admin sends a test message.
@@ -33,6 +34,7 @@ func (s *Server) handleAdminSettingsPage(w http.ResponseWriter, r *http.Request)
 	s.render(w, "admin_settings", adminSettingsPageData{
 		PageData:        s.pageData(r, "Admin settings"),
 		Public:          settings.Public,
+		OpenSignup:      settings.OpenSignup,
 		ForumName:       settings.ForumName,
 		DiscordWebhooks: strings.Join(settings.DiscordWebhooks, "\n"),
 	})
@@ -44,13 +46,15 @@ func (s *Server) handleAdminSettingsSave(w http.ResponseWriter, r *http.Request)
 	}
 
 	settings := db.Settings{
-		Public:    r.FormValue("public") != "",
-		ForumName: strings.TrimSpace(r.FormValue("forum_name")),
+		Public:     r.FormValue("public") != "",
+		OpenSignup: r.FormValue("open_signup") != "",
+		ForumName:  strings.TrimSpace(r.FormValue("forum_name")),
 	}
 	if !validForumName(settings.ForumName) {
 		s.renderStatus(w, http.StatusBadRequest, "admin_settings", adminSettingsPageData{
 			PageData:        s.pageDataWithError(r, "Admin settings", "Forum name must be between 1 and 40 characters."),
 			Public:          settings.Public,
+			OpenSignup:      settings.OpenSignup,
 			ForumName:       settings.ForumName,
 			DiscordWebhooks: r.FormValue("discord_webhooks"),
 		})
@@ -62,6 +66,7 @@ func (s *Server) handleAdminSettingsSave(w http.ResponseWriter, r *http.Request)
 		s.renderStatus(w, http.StatusBadRequest, "admin_settings", adminSettingsPageData{
 			PageData:        s.pageDataWithError(r, "Admin settings", err.Error()),
 			Public:          settings.Public,
+			OpenSignup:      settings.OpenSignup,
 			ForumName:       settings.ForumName,
 			DiscordWebhooks: r.FormValue("discord_webhooks"),
 		})

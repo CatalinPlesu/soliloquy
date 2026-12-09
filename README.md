@@ -7,7 +7,8 @@ threads should be comfortable to write and to read.
 
 <a href="docs/images/front-page.png"><img src="docs/images/front-page.png" alt="Soliloquy front page" width="400"></a>
 
-- Invite-only. Any member can invite others, and everyone can see who invited whom.
+- Invite-only by default. Any member can invite others, and everyone can see who
+  invited whom. An admin can also open sign-up to anyone.
 - Private by default. An admin can make the forum public, so visitors can read
   threads and search without an account. Visitors cannot post, vote or comment.
 - Admins can rename the forum.
@@ -104,6 +105,7 @@ environment variable.
 | `-listen` | `SOLILOQUY_LISTEN_ADDR` | `:8080` | Address to listen on. |
 | `-db` | `SOLILOQUY_DB_PATH` | `soliloquy.db` | Path of the SQLite file. |
 | `-base-url` | `SOLILOQUY_BASE_URL` | `http://localhost:8080` | The public URL of the forum. |
+| `-client-ip-header` | `SOLILOQUY_CLIENT_IP_HEADER` | empty | The header your reverse proxy sets with the real client address, such as `X-Real-IP`. Empty means use the connection address. See [Client address](#client-address). |
 | `-allow-any-origin` | `SOLILOQUY_ALLOW_ANY_ORIGIN` | `false` | Turn off the `Origin` check. This turns off CSRF protection. Use it only on QA and debugging servers. |
 | — | `SOLILOQUY_METRICS_TOKEN` | empty | Bearer token for `/metrics`. Read from the environment only, so it does not show up in the process list. Empty turns the endpoint off. |
 
@@ -131,6 +133,12 @@ Admins open `/admin/settings` from the admin page. They can rename the forum
 and make it public.
 
 The forum is private by default. Visitors are sent to the login page.
+
+Open sign-up is off by default. When an admin turns it on, the login page
+offers a sign-up link and anyone can create an account without an invite. The
+new account has no inviter, so it appears at the top level of the invite tree.
+One address may create 3 accounts an hour; the limit is kept in memory, so a
+restart resets it.
 
 When the forum is public, visitors can read the front page, thread pages and
 search. They see scores but no vote buttons, and a "log in" link in place of
@@ -250,6 +258,38 @@ With nginx, live updates need the response to go through without buffering.
 The app sends `X-Accel-Buffering: no`, so no extra nginx setting is needed for
 that, but make sure that `proxy_read_timeout` is longer than 15 seconds (the
 app sends a keep-alive every 15 seconds).
+
+### Client address
+
+The app limits some actions per client address. Behind a proxy every request
+arrives from the proxy, so set `-client-ip-header` to the header your proxy
+fills with the real client address, and the app uses that instead of the
+connection address. The app reads the last entry of `X-Forwarded-For` because
+each proxy appends the peer it saw and the client controls the earlier entries.
+An IPv6 address is grouped by its `/64` prefix, because one subscriber usually
+owns the whole prefix.
+
+The proxy must set the header itself, never pass on one the client sent:
+
+- nginx: `proxy_set_header X-Real-IP $remote_addr;` with
+  `-client-ip-header X-Real-IP`.
+- Caddy sets `X-Forwarded-For` on its own, so
+  `-client-ip-header X-Forwarded-For` works with the `Caddyfile` above.
+- Cloudflare puts the client address in `CF-Connecting-IP`, so use
+  `-client-ip-header CF-Connecting-IP`. If nginx sits between Cloudflare and
+  the app, it must forward the header with
+  `proxy_set_header CF-Connecting-IP $http_cf_connecting_ip;`, and nginx
+  must accept connections only from Cloudflare's address ranges. Otherwise a
+  client can connect to nginx directly and send any `CF-Connecting-IP` value.
+
+The header is not a security boundary, so there are two ways to get it wrong:
+
+- If the app is also reachable without going through the proxy, clients can
+  send the header themselves and pick any address. Bind it to localhost or
+  restrict it with a firewall.
+- If the app is behind a proxy and the header is not configured, or the proxy
+  does not set it, every visitor shares the proxy's address, so one visitor's
+  limit applies to everybody.
 
 ## Limits
 

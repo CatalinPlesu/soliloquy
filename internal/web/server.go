@@ -44,8 +44,11 @@ type Server struct {
 	baseOrigin   string
 	baseHost     string
 	throttle     *auth.Throttle
-	hub          *hub.Hub
-	now          func() time.Time
+	// signupLimit bounds open sign-ups per client address. It is in memory, so
+	// it does not survive a restart.
+	signupLimit *signupLimiter
+	hub         *hub.Hub
+	now         func() time.Time
 	// webhooks posts new threads to Discord. It is an interface so tests can
 	// replace it and avoid the network.
 	webhooks webhookSender
@@ -127,6 +130,10 @@ type PageData struct {
 	// session. Those pages use the full header but hide all controls that
 	// need an account.
 	Visitor bool
+	// OpenSignup is the admin setting that lets anyone create an account
+	// without an invite. The login page uses it to decide whether to offer a
+	// sign-up link.
+	OpenSignup bool
 }
 
 // NewServer parses the embedded templates and prepares the handlers.
@@ -189,6 +196,7 @@ func NewServer(database *db.DB, cfg config.Config) (*Server, error) {
 		baseOrigin:       base.Scheme + "://" + base.Host,
 		baseHost:         base.Host,
 		throttle:         auth.NewThrottle(),
+		signupLimit:      newSignupLimiter(),
 		hub:              hub.New(),
 		now:              time.Now,
 		webhooks:         discord.NewClient(),
@@ -227,6 +235,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /login", s.handleLoginPage)
 	mux.HandleFunc("POST /login", s.handleLogin)
 	mux.HandleFunc("POST /logout", s.handleLogout)
+	mux.HandleFunc("GET /signup", s.handleOpenSignupPage)
+	mux.HandleFunc("POST /signup", s.handleOpenSignup)
 	mux.HandleFunc("GET /invite/{token}", s.handleSignupPage)
 	mux.HandleFunc("GET /invite/{token}/check", s.handleInviteUsernameCheck)
 	mux.HandleFunc("POST /invite/{token}", s.handleSignup)
@@ -304,6 +314,7 @@ func (s *Server) pageData(r *http.Request, title string) PageData {
 		slog.Error("load settings", "error", err)
 	} else {
 		data.ForumName = settings.ForumName
+		data.OpenSignup = settings.OpenSignup
 		data.ThreadsFeedURL, data.CommentsFeedURL, data.NotificationsFeedURL = s.feedURLs(data.CurrentUser, settings.Public)
 	}
 	if data.CurrentUser != nil {
