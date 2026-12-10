@@ -1401,9 +1401,11 @@ nav.sub {
 	font-weight: 600;
 }
 
+/* The highlight extends only sideways. The comment text sits 2px below the
+   header, so a shadow that also grew down covered the top of the text. */
 .c:target > .ch {
 	background: var(--soft);
-	box-shadow: 0 0 0 4px var(--soft);
+	box-shadow: -6px 0 0 var(--soft), 6px 0 0 var(--soft);
 }
 
 .par {
