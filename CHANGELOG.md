@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/skorokithakis/soliloquy/compare/v0.4.0...v0.4.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* stop the linked comment highlight from covering the comment text (SYM-384) ([5dd9ace](https://github.com/skorokithakis/soliloquy/commit/5dd9acef1cba45f640cf91d8f71b1d5684b7ce99))
+
 ## [0.4.0](https://github.com/skorokithakis/soliloquy/compare/v0.3.0...v0.4.0) (2026-12-09)
 
 
