@@ -81,7 +81,7 @@ func TestAdminSettingsSave(t *testing.T) {
 	for _, want := range []string{
 		`<title>Home · The Forum</title>`,
 		`aria-label="The Forum home"`,
-		`<span class="p">›</span>The Forum<span class="cur"></span>`,
+		`>The Forum</a>`,
 	} {
 		if !strings.Contains(home, want) {
 			t.Errorf("home page does not contain %q", want)

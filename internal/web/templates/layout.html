@@ -36,7 +36,7 @@
 <body{{if .CurrentUser}} data-user="{{.CurrentUser.Username}}" data-sse-url="/events{{if .EventThreadID}}?thread_id={{.EventThreadID}}{{if .EventSince}}&since={{.EventSince}}{{end}}{{end}}"{{end}}>
 {{if or .CurrentUser .Visitor}}
 	<header class="top"><div class="wrap">
-		<a class="logo" href="/" aria-label="{{.ForumName}} home"><span class="p">›</span>{{.ForumName}}<span class="cur"></span></a>
+		<a class="logo" href="/" aria-label="{{.ForumName}} home">{{.ForumName}}</a>
 		<nav class="nav" aria-label="Main">{{template "mainnav" .}}</nav>
 		<div class="sp"></div>
 		<form class="search" method="get" action="/search" role="search">
@@ -64,7 +64,7 @@
 	<main class="{{if or .CurrentUser .Visitor}}wrap{{else}}bare{{end}}">
 {{if not (or .CurrentUser .Visitor)}}
 		<div class="bare-inner">
-			<a class="logo" href="/" aria-label="{{.ForumName}} home"><span class="p">›</span>{{.ForumName}}<span class="cur"></span></a>
+			<a class="logo" href="/" aria-label="{{.ForumName}} home">{{.ForumName}}</a>
 {{end}}
 		{{template "areatabs" .}}
 		{{template "content" .}}
