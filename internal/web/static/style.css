@@ -3902,3 +3902,29 @@ nav.sub {
 	color: var(--muted);
 	font: 13px var(--font-mono);
 }
+
+/* Project filter ---------------------------------------------------- */
+
+.boards {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 0 0 14px;
+	font: 12px var(--font-mono);
+}
+
+.boards a {
+	padding: 4px 10px;
+	color: var(--muted);
+	border: 1px solid var(--line);
+	border-radius: 999px;
+}
+
+.boards a.on {
+	color: var(--accent);
+	border-color: var(--accent);
+}
+
+.boards span {
+	opacity: 0.7;
+}

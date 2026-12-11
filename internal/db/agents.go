@@ -31,10 +31,48 @@ func (db *DB) UserByAgentTokenHash(ctx context.Context, hash string) (*User, err
 }
 
 // SetThreadClosed closes or reopens a thread. Handlers check that the caller
-// is the thread's author.
+// is the thread's author. Reopening drops the summary, which would go stale,
+// and counts as activity so the thread is not closed again at once.
 func (db *DB) SetThreadClosed(ctx context.Context, threadID int64, closed bool, now time.Time) error {
-	_, err := db.ExecContext(ctx, `UPDATE threads SET closed_at = ? WHERE id = ?`,
-		sql.NullInt64{Int64: now.Unix(), Valid: closed}, threadID)
+	query := `UPDATE threads SET closed_at = ? WHERE id = ?`
+	if !closed {
+		query = `UPDATE threads SET closed_at = NULL, summary = '', last_activity_at = ? WHERE id = ?`
+	}
+	_, err := db.ExecContext(ctx, query, now.Unix(), threadID)
+	return err
+}
+
+// IdleThreadIDs returns open threads with no activity since before, the longest
+// idle first.
+func (db *DB) IdleThreadIDs(ctx context.Context, before time.Time, limit int) ([]int64, error) {
+	rows, err := db.QueryContext(ctx, `
+		SELECT id FROM threads
+		WHERE deleted_at IS NULL AND closed_at IS NULL AND last_activity_at < ?
+		ORDER BY last_activity_at, id
+		LIMIT ?`, before.Unix(), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// CloseWithSummary closes a thread and stores its summary, only if the thread
+// is still open and idle since before.
+func (db *DB) CloseWithSummary(ctx context.Context, threadID int64, summary string, before, now time.Time) error {
+	_, err := db.ExecContext(ctx, `
+		UPDATE threads SET closed_at = ?, summary = ?
+		WHERE id = ? AND deleted_at IS NULL AND closed_at IS NULL AND last_activity_at < ?`,
+		now.Unix(), summary, threadID, before.Unix())
 	return err
 }
 

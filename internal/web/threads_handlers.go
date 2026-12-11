@@ -62,6 +62,10 @@ type indexPageData struct {
 	// SortTop is set when the page is in the top order. The active order is
 	// the default and has no URL parameter, so there is no field for it.
 	SortTop bool
+	// Boards lists the projects found in thread titles, and Board is the one
+	// the list is filtered to, or "".
+	Boards []board
+	Board  string
 }
 
 type threadPageData struct {
@@ -77,6 +81,7 @@ type threadPageData struct {
 	CanDelete      bool
 	Following      bool
 	Closed         bool
+	Summary        template.HTML
 	CanClose       bool
 	Pinned         []parentCommentView
 	Voted          bool
@@ -108,16 +113,6 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	page := threadPageNumber(r)
 
-	total, err := s.db.CountThreads(r.Context())
-	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	totalPages := int((total + threadsPerPage - 1) / threadsPerPage)
-	if totalPages < 1 {
-		totalPages = 1
-	}
-
 	// Only the exact value "top" selects the top order. Anything else,
 	// including a missing parameter, gives the default active order.
 	sortTop := r.URL.Query().Get("sort") == "top"
@@ -126,10 +121,34 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		order = db.ThreadOrderTop
 	}
 
-	threads, err := s.db.ListThreads(r.Context(), viewerID, threadsPerPage+1, (page-1)*threadsPerPage, order)
+	boards, err := s.boards(r.Context())
 	if err != nil {
 		s.serverError(w, err)
 		return
+	}
+	selected := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("board")))
+
+	var threads []db.Thread
+	var total int64
+	if selected == "" {
+		total, err = s.db.CountThreads(r.Context())
+		if err == nil {
+			threads, err = s.db.ListThreads(r.Context(), viewerID, threadsPerPage+1, (page-1)*threadsPerPage, order)
+		}
+	} else {
+		var matching []db.Thread
+		matching, err = s.boardThreads(r.Context(), viewerID, selected, order)
+		total = int64(len(matching))
+		start := min((page-1)*threadsPerPage, len(matching))
+		threads = matching[start:min(start+threadsPerPage+1, len(matching))]
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	totalPages := int((total + threadsPerPage - 1) / threadsPerPage)
+	if totalPages < 1 {
+		totalPages = 1
 	}
 
 	hasNext := len(threads) > threadsPerPage
@@ -155,6 +174,8 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		PrevPage:   page - 1,
 		NextPage:   page + 1,
 		SortTop:    sortTop,
+		Boards:     boards,
+		Board:      selected,
 	}
 	data.Visitor = user == nil
 	s.render(w, "index", data)
@@ -303,6 +324,15 @@ func (s *Server) renderThreadPage(w http.ResponseWriter, r *http.Request, thread
 		CommentError:   commentError,
 	}
 	setThreadState(data.Comments, user, thread)
+	if thread.Summary != "" {
+		// The model's text goes through the same sanitiser as a comment.
+		summary, err := markdown.Render(thread.Summary)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		data.Summary = template.HTML(summary)
+	}
 	for _, comment := range comments {
 		if comment.PinnedAt != nil && comment.DeletedAt == nil {
 			data.Pinned = append(data.Pinned, parentCommentViewFor(comment, user, thread.AuthorID, now))

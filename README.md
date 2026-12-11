@@ -318,3 +318,29 @@ go test ./...
 ## Licence
 
 [AGPL-3.0](LICENSE).
+
+## Closing idle threads
+
+Optional. Threads with no activity for the given number of days are summarised
+by an AI model and closed, and the summary is shown at the top. Add this to
+`.env` and restart:
+
+```
+SOLILOQUY_AUTOCLOSE_DAYS=30
+SOLILOQUY_AI_URL=https://openrouter.ai/api/v1
+SOLILOQUY_AI_MODEL=deepseek/deepseek-chat
+SOLILOQUY_AI_KEY=your-key
+```
+
+Any OpenAI-compatible API works. For Ollama on the same machine, use
+`SOLILOQUY_AI_URL=http://host.docker.internal:11434/v1` and no key; Ollama must
+listen on an address the container can reach.
+
+The thread's text is sent to that API. If the call fails, the thread stays open
+and is tried again an hour later. The author can reopen a closed thread, which
+removes the summary.
+
+## Projects
+
+Start a title with `[name]` to put the thread in a project. The front page can
+be filtered by project.

@@ -66,6 +66,8 @@ func run() error {
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
 
+	go server.RunAutoClose(ctx)
+
 	errCh := make(chan error, 1)
 	go func() {
 		if cfg.AllowAnyOrigin {

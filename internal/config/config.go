@@ -30,6 +30,13 @@ const (
 	// from the environment only: a flag would show up in the process listing.
 	// An empty value turns the endpoint off.
 	EnvMetricsToken = "SOLILOQUY_METRICS_TOKEN"
+	// EnvAutoCloseDays turns on closing of threads idle for that many days.
+	EnvAutoCloseDays = "SOLILOQUY_AUTOCLOSE_DAYS"
+	// EnvAIURL, EnvAIModel and EnvAIKey point at the OpenAI-compatible API
+	// that summarises those threads. The key is a secret, so none has a flag.
+	EnvAIURL   = "SOLILOQUY_AI_URL"
+	EnvAIModel = "SOLILOQUY_AI_MODEL"
+	EnvAIKey   = "SOLILOQUY_AI_KEY"
 	// EnvClientIPHeader is the header a reverse proxy sets with the real
 	// client address, such as X-Real-IP. Empty means the app uses the address
 	// of the connection itself, which is what it sees without a proxy.
@@ -52,6 +59,14 @@ type Config struct {
 	// MetricsToken is the bearer token clients must send to GET /metrics. It
 	// is empty when the endpoint is off.
 	MetricsToken string
+	// AutoCloseDays is how long a thread must be idle before it is
+	// summarised and closed. Zero turns the feature off.
+	AutoCloseDays int
+	// AIURL is the API's base URL, such as http://localhost:11434/v1.
+	AIURL   string
+	AIModel string
+	// AIKey is empty for APIs that need none.
+	AIKey string
 	// ClientIPHeader is the HTTP header that carries the real client address
 	// when the app runs behind a reverse proxy, for example X-Real-IP. It is
 	// empty when the app is not behind a proxy and should use the connection
@@ -72,6 +87,17 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 		// Unlike a secret, the header name is harmless in the process
 		// listing, so it also has a flag.
 		ClientIPHeader: strings.TrimSpace(getenv(EnvClientIPHeader)),
+	}
+
+	cfg.AIURL = strings.TrimRight(strings.TrimSpace(getenv(EnvAIURL)), "/")
+	cfg.AIModel = strings.TrimSpace(getenv(EnvAIModel))
+	cfg.AIKey = strings.TrimSpace(getenv(EnvAIKey))
+	if value := strings.TrimSpace(getenv(EnvAutoCloseDays)); value != "" {
+		days, err := strconv.Atoi(value)
+		if err != nil || days < 0 {
+			return Config{}, fmt.Errorf("invalid %s %q: want a number of days", EnvAutoCloseDays, value)
+		}
+		cfg.AutoCloseDays = days
 	}
 
 	if value := strings.TrimSpace(getenv(EnvAllowAnyOrigin)); value != "" {

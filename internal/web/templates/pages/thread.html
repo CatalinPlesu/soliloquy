@@ -65,6 +65,13 @@
 		</div>
 	</article>
 
+	{{if .Summary}}
+	<section class="pinned" aria-label="Summary">
+		<div class="label">summary / resolution</div>
+		<div class="pin md">{{.Summary}}</div>
+	</section>
+	{{end}}
+
 	{{if .Pinned}}
 	<section class="pinned" aria-label="Pinned comments">
 		<div class="label">pinned</div>

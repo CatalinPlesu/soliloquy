@@ -10,6 +10,14 @@ services:
       - 127.0.0.1:${SOLILOQUY_PORT:-53684}:8080
     environment:
       - SOLILOQUY_BASE_URL
+      # Optional: summarise and close idle threads. See README.md.
+      - SOLILOQUY_AUTOCLOSE_DAYS
+      - SOLILOQUY_AI_URL
+      - SOLILOQUY_AI_MODEL
+      - SOLILOQUY_AI_KEY
+    # Lets the forum reach a model running on this machine.
+    extra_hosts:
+      - host.docker.internal:host-gateway
     volumes:
       - data:/data
 

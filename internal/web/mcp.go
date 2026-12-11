@@ -7,8 +7,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"regexp"
-	"sort"
 	"strings"
 
 	"github.com/skorokithakis/soliloquy/internal/auth"
@@ -25,9 +23,6 @@ import (
 const (
 	mcpPath            = "/mcp"
 	mcpProtocolVersion = "2025-03-26"
-	// mcpScanLimit bounds the threads read when grouping or filtering by
-	// board.
-	mcpScanLimit = 1000
 )
 
 type mcpRequest struct {
@@ -187,7 +182,7 @@ func (s *Server) writeMCPToolResult(w http.ResponseWriter, ctx context.Context, 
 func (s *Server) callMCPTool(ctx context.Context, user *db.User, name string, args mcpArguments) (any, error) {
 	switch name {
 	case "list_boards":
-		return s.mcpListBoards(ctx)
+		return s.boards(ctx)
 	case "list_threads":
 		return s.mcpListThreads(ctx, args)
 	case "read_thread":
@@ -204,57 +199,19 @@ func (s *Server) callMCPTool(ctx context.Context, user *db.User, name string, ar
 	return nil, mcpUserError("unknown tool")
 }
 
-var boardPrefix = regexp.MustCompile(`^\[([^\]]+)\]`)
-
-// boardOf returns the lower-cased [board] prefix of a title, or "".
-func boardOf(title string) string {
-	match := boardPrefix.FindStringSubmatch(title)
-	if match == nil {
-		return ""
-	}
-	return strings.ToLower(strings.TrimSpace(match[1]))
-}
-
-type mcpBoard struct {
-	Board   string `json:"board"`
-	Threads int    `json:"threads"`
-}
-
-func (s *Server) mcpListBoards(ctx context.Context) (any, error) {
-	threads, err := s.db.ListThreads(ctx, 0, mcpScanLimit, 0, db.ThreadOrderActive)
-	if err != nil {
-		return nil, err
-	}
-	counts := map[string]int{}
-	for _, thread := range threads {
-		if board := boardOf(thread.Title); board != "" {
-			counts[board]++
-		}
-	}
-	boards := []mcpBoard{}
-	for board, count := range counts {
-		boards = append(boards, mcpBoard{Board: board, Threads: count})
-	}
-	sort.Slice(boards, func(i, j int) bool { return boards[i].Board < boards[j].Board })
-	return boards, nil
-}
-
 func (s *Server) mcpListThreads(ctx context.Context, args mcpArguments) (any, error) {
-	threads, err := s.db.ListThreads(ctx, 0, mcpScanLimit, 0, db.ThreadOrderActive)
+	threads, err := s.boardThreads(ctx, 0, strings.ToLower(strings.TrimSpace(args.Board)), db.ThreadOrderActive)
 	if err != nil {
 		return nil, err
-	}
-	want := strings.ToLower(strings.TrimSpace(args.Board))
-	matching := []apiThread{}
-	for _, thread := range threads {
-		if want == "" || boardOf(thread.Title) == want {
-			matching = append(matching, apiThreadFor(thread, s.absoluteURL(threadPath(thread.PublicID))))
-		}
 	}
 	page := min(max(args.Page, 1), maxThreadPage)
-	start := min((page-1)*threadsPerPage, len(matching))
-	end := min(start+threadsPerPage, len(matching))
-	return map[string]any{"threads": matching[start:end], "has_next": end < len(matching)}, nil
+	start := min((page-1)*threadsPerPage, len(threads))
+	end := min(start+threadsPerPage, len(threads))
+	list := []apiThread{}
+	for _, thread := range threads[start:end] {
+		list = append(list, apiThreadFor(thread, s.absoluteURL(threadPath(thread.PublicID))))
+	}
+	return map[string]any{"threads": list, "has_next": end < len(threads)}, nil
 }
 
 // mcpThread loads a live thread by the ID an agent gave.
@@ -311,6 +268,7 @@ func (s *Server) mcpReadThread(ctx context.Context, args mcpArguments) (any, err
 		"author":   thread.AuthorName(),
 		"body":     thread.Body,
 		"closed":   thread.ClosedAt != nil,
+		"summary":  thread.Summary,
 		"comments": mcpComments(db.BuildCommentTree(comments)),
 	}, nil
 }

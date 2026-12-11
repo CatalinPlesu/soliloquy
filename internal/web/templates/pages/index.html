@@ -4,11 +4,20 @@
 		<h1 class="pt"><span class="p">~/</span>threads</h1>
 		{{/* Each link starts again at page 1, because the same page number is a different set of threads under the other order. */}}
 		<nav class="sort" aria-label="Sort threads">
-			<a class="label{{if not .SortTop}} on{{end}}" href="/"{{if not .SortTop}} aria-current="page"{{end}}>active</a>
+			<a class="label{{if not .SortTop}} on{{end}}" href="/{{if .Board}}?board={{.Board}}{{end}}"{{if not .SortTop}} aria-current="page"{{end}}>active</a>
 			<span class="label" aria-hidden="true">/</span>
-			<a class="label{{if .SortTop}} on{{end}}" href="/?sort=top"{{if .SortTop}} aria-current="page"{{end}}>top</a>
+			<a class="label{{if .SortTop}} on{{end}}" href="/?sort=top{{if .Board}}&amp;board={{.Board}}{{end}}"{{if .SortTop}} aria-current="page"{{end}}>top</a>
 		</nav>
 	</div>
+
+	{{if or .Boards .Board}}
+	<nav class="boards" aria-label="Filter by project">
+		<a{{if not .Board}} class="on" aria-current="true"{{end}} href="/{{if .SortTop}}?sort=top{{end}}">all</a>
+		{{range .Boards}}
+		<a{{if eq .Board $.Board}} class="on" aria-current="true"{{end}} href="/?board={{.Board}}{{if $.SortTop}}&amp;sort=top{{end}}">{{.Board}} <span>{{.Threads}}</span></a>
+		{{end}}
+	</nav>
+	{{end}}
 
 	{{if .Threads}}
 	<ol class="list">
@@ -41,7 +50,7 @@
 		{{end}}
 	</ol>
 	{{else}}
-	<p>No threads yet.{{if not .Visitor}} <a href="/threads/new">Start the first one.</a>{{end}}</p>
+	<p>No threads {{if .Board}}in this project{{else}}yet{{end}}.{{if not .Visitor}} <a href="/threads/new">Start the first one.</a>{{end}}</p>
 	{{end}}
 
 	{{if or .HasPrev .HasNext}}
@@ -49,8 +58,8 @@
 		<span class="label">page {{.Page}} of {{.TotalPages}} · 30 per page</span>
 		<span class="sp"></span>
 		{{/* Under the top order the next page holds lower-ranked threads, not older ones, so the buttons do not speak of age. */}}
-		{{if .HasPrev}}<a class="btn" href="/?page={{.PrevPage}}{{if .SortTop}}&amp;sort=top{{end}}" rel="prev">‹ {{if .SortTop}}previous{{else}}newer{{end}}</a>{{end}}
-		{{if .HasNext}}<a class="btn" href="/?page={{.NextPage}}{{if .SortTop}}&amp;sort=top{{end}}" rel="next">{{if .SortTop}}next{{else}}older{{end}} ›</a>{{end}}
+		{{if .HasPrev}}<a class="btn" href="/?page={{.PrevPage}}{{if .SortTop}}&amp;sort=top{{end}}{{if .Board}}&amp;board={{.Board}}{{end}}" rel="prev">‹ {{if .SortTop}}previous{{else}}newer{{end}}</a>{{end}}
+		{{if .HasNext}}<a class="btn" href="/?page={{.NextPage}}{{if .SortTop}}&amp;sort=top{{end}}{{if .Board}}&amp;board={{.Board}}{{end}}" rel="next">{{if .SortTop}}next{{else}}older{{end}} ›</a>{{end}}
 	</nav>
 	{{end}}
 </div>

@@ -31,6 +31,7 @@ type Thread struct {
 	EditedAt        *time.Time
 	DeletedAt       *time.Time
 	ClosedAt        *time.Time
+	Summary         string
 	LastActivityAt  time.Time
 	Score           int64
 	CommentCount    int64
@@ -60,7 +61,7 @@ func (t *Thread) AuthorName() string {
 const threadColumns = `t.id, t.public_id, t.author_id, t.title, t.url, t.body, t.body_html,
 	t.created_at, t.edited_at, t.deleted_at, t.last_activity_at, t.score,
 	(SELECT COUNT(*) FROM comments c WHERE c.thread_id = t.id AND c.deleted_at IS NULL),
-	u.username, u.deleted_at, t.closed_at`
+	u.username, u.deleted_at, t.closed_at, t.summary`
 
 // threadListColumns adds the viewer's vote and read state to threadColumns.
 // Queries using it must join thread_reads as r and users as vu for the viewer,
@@ -110,6 +111,7 @@ func scanThreadRow(row rowScanner, withViewerState bool) (*Thread, error) {
 		&thread.AuthorUsername,
 		&authorDeletedAt,
 		&closedAt,
+		&thread.Summary,
 	}
 	if withViewerState {
 		dest = append(dest, &thread.Voted, &thread.NewComments, &thread.Unopened)
