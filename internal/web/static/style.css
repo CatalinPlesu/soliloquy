@@ -4035,10 +4035,6 @@ a.project {
 	color: var(--accent);
 }
 
-.front-page a.project {
-	font-weight: 500;
-}
-
 a.project:hover {
 	text-decoration: underline;
 	text-underline-offset: 3px;
