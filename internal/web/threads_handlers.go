@@ -76,6 +76,9 @@ type threadPageData struct {
 	CanEdit        bool
 	CanDelete      bool
 	Following      bool
+	Closed         bool
+	CanClose       bool
+	Pinned         []parentCommentView
 	Voted          bool
 	CanVote        bool
 	Comments       []commentView
@@ -216,15 +219,7 @@ func (s *Server) handleCreateThread(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	recipients, err := s.notifyMentions(r.Context(), thread.AuthorID, thread.ID, nil, thread.Body, "", nil)
-	s.logNotificationError(err)
-	s.publishBadgeCounts(r.Context(), recipients)
-
-	// Posting to Discord, ntfy and Web Push must never delay or fail thread
-	// creation.
-	s.goBackground(func() { s.notifyDiscordThread(thread) })
-	s.goBackground(func() { s.notifyNtfyThread(thread) })
-	s.goBackground(func() { s.notifyWebPushThread(thread) })
+	s.announceThread(r.Context(), thread)
 
 	s.setDraftPostedCookie(w, r)
 	http.Redirect(w, r, threadPath(thread.PublicID), http.StatusSeeOther)
@@ -298,12 +293,20 @@ func (s *Server) renderThreadPage(w http.ResponseWriter, r *http.Request, thread
 		CanEdit:        user != nil && (user.ID == thread.AuthorID || user.IsAdmin),
 		CanDelete:      user != nil && (user.ID == thread.AuthorID || user.IsAdmin),
 		Following:      following,
+		Closed:         thread.ClosedAt != nil,
+		CanClose:       user != nil && user.ID == thread.AuthorID,
 		Voted:          voted,
 		CanVote:        user != nil,
 		Comments:       commentViews(db.BuildCommentTree(comments), user, thread.AuthorID, now, newSince),
 		CommentBody:    commentBody,
 		CommentLength:  utf8.RuneCountInString(commentBody),
 		CommentError:   commentError,
+	}
+	setThreadState(data.Comments, user, thread)
+	for _, comment := range comments {
+		if comment.PinnedAt != nil && comment.DeletedAt == nil {
+			data.Pinned = append(data.Pinned, parentCommentViewFor(comment, user, thread.AuthorID, now))
+		}
 	}
 	data.EventThreadID = thread.PublicID
 	// The time is taken before ListComments, so a change during the load is
@@ -506,12 +509,18 @@ type threadFormValues struct {
 }
 
 func readThreadForm(r *http.Request) (threadFormValues, error) {
+	return validateThreadForm(r.FormValue)
+}
+
+// validateThreadForm checks a new or edited thread's fields, read through
+// field.
+func validateThreadForm(field func(string) string) (threadFormValues, error) {
 	values := threadFormValues{
-		Title: strings.TrimSpace(r.FormValue("title")),
-		URL:   strings.TrimSpace(r.FormValue("url")),
+		Title: strings.TrimSpace(field("title")),
+		URL:   strings.TrimSpace(field("url")),
 		// Keep the body as written: leading whitespace can be meaningful in
 		// Markdown (for example an indented code block).
-		Body: r.FormValue("body"),
+		Body: field("body"),
 	}
 
 	if values.Title == "" {

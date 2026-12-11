@@ -17,6 +17,7 @@
 			<a href="#notifications">notifications</a>
 			<a href="#password">password</a>
 			<a href="#feeds">feeds and API</a>
+			<a href="#agent">agent access</a>
 			<a href="#delete" class="red">delete account</a>
 		</nav>
 
@@ -180,6 +181,32 @@
 						<button class="btn" type="submit">make a new token</button>
 						<span class="where">all three links and API calls with the old token stop working at once</span>
 					</form>
+				</div>
+			</section>
+
+			<section id="agent" class="card" aria-labelledby="agent-heading">
+				<div class="card-h">
+					<h2 id="agent-heading">agent access</h2>
+					<p>A token that lets an AI agent read and post as you through MCP. Anyone who has it can post under your name.</p>
+				</div>
+				<div class="card-b">
+					{{if .NewAgentToken}}
+					<div class="notice" role="status">
+						<span class="notice-title">new token, shown only once</span>
+						<input class="inp wide" type="text" readonly aria-label="Agent token" id="agent-token" value="{{.NewAgentToken}}">
+					</div>
+					{{end}}
+					<p class="help">MCP address: <code>{{.MCPURL}}</code></p>
+					<div class="row">
+						<form class="inline-form" method="post" action="/account/agent-token"{{if .HasAgentToken}} data-confirm="Make a new agent token? The old one stops working."{{end}}>
+							<button class="btn" type="submit">{{if .HasAgentToken}}make a new token{{else}}make a token{{end}}</button>
+						</form>
+						{{if .HasAgentToken}}
+						<form class="inline-form" method="post" action="/account/agent-token/revoke">
+							<button class="btn" type="submit">revoke</button>
+						</form>
+						{{end}}
+					</div>
 				</div>
 			</section>
 

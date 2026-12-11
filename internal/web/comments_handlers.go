@@ -71,7 +71,11 @@ type commentView struct {
 	Voted          bool
 	CanVote        bool
 	CanReact       bool
-	IsOP           bool
+	// Closed and CanPin depend on the thread; setThreadState fills them.
+	Closed bool
+	CanPin bool
+	Pinned bool
+	IsOP   bool
 	// Reactions holds the reactions with a count above zero, in display
 	// order. Mine marks the viewer's own reaction.
 	Reactions []reactionView
@@ -203,6 +207,7 @@ func commentViewFor(node *db.CommentNode, viewer *db.User, threadAuthorID int64,
 		Voted:          comment.Voted,
 		CanVote:        viewer != nil && comment.DeletedAt == nil,
 		CanReact:       viewer != nil && viewer.ID != comment.AuthorID && comment.DeletedAt == nil,
+		Pinned:         comment.PinnedAt != nil,
 		IsOP:           comment.AuthorID == threadAuthorID,
 		LoggedIn:       viewer != nil,
 		// A deleted comment keeps its place in the tree but has no content to
@@ -346,6 +351,10 @@ func (s *Server) handleCommentPage(w http.ResponseWriter, r *http.Request) {
 
 	replies := commentViews(node.Replies, user, thread.AuthorID, now, time.Time{})
 	setReplyReturnTo(replies, node.Comment.PublicID)
+	setThreadState(replies, user, thread)
+	focusedList := []commentView{focused}
+	setThreadState(focusedList, user, thread)
+	focused = focusedList[0]
 
 	data := commentPageData{
 		PageData:  s.pageData(r, thread.Title),
@@ -442,14 +451,15 @@ func (s *Server) handleCreateComment(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
+		if errors.Is(err, db.ErrThreadClosed) {
+			http.Error(w, threadClosedMessage, http.StatusForbidden)
+			return
+		}
 		s.serverError(w, err)
 		return
 	}
 
-	recipients, err := s.notifyNewComment(r.Context(), thread.ID, thread.AuthorID, comment, nil)
-	s.logNotificationError(err)
-	s.publishBadgeCounts(r.Context(), recipients)
-	s.publishNewComment(r.Context(), thread.ID, comment)
+	s.announceComment(r.Context(), thread.ID, thread.AuthorID, comment, nil)
 
 	s.setDraftPostedCookie(w, r)
 	http.Redirect(w, r, commentAnchorPath(thread.PublicID, comment.PublicID), http.StatusSeeOther)
@@ -485,14 +495,15 @@ func (s *Server) handleCreateReply(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
+		if errors.Is(err, db.ErrThreadClosed) {
+			http.Error(w, threadClosedMessage, http.StatusForbidden)
+			return
+		}
 		s.serverError(w, err)
 		return
 	}
 
-	recipients, err := s.notifyNewComment(r.Context(), comment.ThreadID, 0, reply, comment)
-	s.logNotificationError(err)
-	s.publishBadgeCounts(r.Context(), recipients)
-	s.publishNewComment(r.Context(), comment.ThreadID, reply)
+	s.announceComment(r.Context(), comment.ThreadID, 0, reply, comment)
 
 	s.setDraftPostedCookie(w, r)
 	redirect := commentAnchorPath(reply.ThreadPublicID, reply.PublicID)

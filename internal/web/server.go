@@ -223,6 +223,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /threads/{id}/follow", s.handleFollowThread)
 	mux.HandleFunc("POST /threads/{id}/unfollow", s.handleUnfollowThread)
 	mux.HandleFunc("POST /threads/{id}/vote", s.handleVoteThread)
+	mux.HandleFunc("POST /threads/{id}/close", s.handleSetThreadClosed(true))
+	mux.HandleFunc("POST /threads/{id}/reopen", s.handleSetThreadClosed(false))
+	mux.HandleFunc("POST /comments/{id}/pin", s.handleSetCommentPinned(true))
+	mux.HandleFunc("POST /comments/{id}/unpin", s.handleSetCommentPinned(false))
+	mux.HandleFunc("POST /account/agent-token", s.handleCreateAgentToken)
+	mux.HandleFunc("POST /account/agent-token/revoke", s.handleRevokeAgentToken)
 	mux.HandleFunc("POST /threads/{id}/comments", s.handleCreateComment)
 	mux.HandleFunc("GET /comments/{id}", s.handleCommentPage)
 	mux.HandleFunc("GET /comments/{id}/reply", s.handleReplyPage)
@@ -289,6 +295,8 @@ func (s *Server) Handler() http.Handler {
 	// therefore not measured.
 	root := http.NewServeMux()
 	root.Handle("GET /metrics", http.HandlerFunc(s.handleMetrics))
+	// /mcp authenticates by token, so it also skips sessions.
+	root.HandleFunc(mcpPath, s.handleMCP)
 	root.Handle("/", s.loadUser(s.httpMetrics(mux)))
 
 	return s.originCheck(root)

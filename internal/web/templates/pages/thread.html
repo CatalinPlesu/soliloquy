@@ -39,6 +39,7 @@
 				<a href="#comments" data-comment-count>{{.Thread.CommentText}}</a>
 				{{if .Edited}}<span>·</span><span data-edited>edited</span>{{end}}
 				{{if not .Visitor}}<span>·</span><form class="inline-form follow-form" method="post" action="/threads/{{.Thread.PublicID}}/{{if .Following}}unfollow{{else}}follow{{end}}"><button type="submit" aria-pressed="{{if .Following}}true{{else}}false{{end}}">{{if .Following}}unfollow{{else}}follow{{end}}</button></form>{{end}}
+				{{if .CanClose}}<span>·</span><form class="inline-form" method="post" action="/threads/{{.Thread.PublicID}}/{{if .Closed}}reopen{{else}}close{{end}}"><button type="submit">{{if .Closed}}reopen{{else}}close{{end}}</button></form>{{end}}
 				{{if .CanEdit}}<span>·</span><a href="/threads/{{.Thread.PublicID}}/edit">edit</a>{{end}}
 				{{if .CanDelete}}<span>·</span><form class="inline-form" method="post" action="/threads/{{.Thread.PublicID}}/delete" data-confirm="Delete this thread and all its comments? This cannot be undone."><button type="submit">delete</button></form>{{end}}
 			</div>
@@ -64,7 +65,21 @@
 		</div>
 	</article>
 
-	{{if .Visitor}}
+	{{if .Pinned}}
+	<section class="pinned" aria-label="Pinned comments">
+		<div class="label">pinned</div>
+		{{range .Pinned}}
+		<div class="pin">
+			<div class="meta"><span>{{.Author}}</span> <span>·</span> <a href="#c{{.PublicID}}">go to comment</a></div>
+			<div class="md">{{.Body}}</div>
+		</div>
+		{{end}}
+	</section>
+	{{end}}
+
+	{{if .Closed}}
+	<p class="closed-note" role="status">This thread is closed. No new comments.</p>
+	{{else if .Visitor}}
 	<p class="login-prompt"><a class="btn" href="/login">Log in to comment</a></p>
 	{{else}}
 	{{/* A failed submit comes back with the typed text, so on phones the form
@@ -106,7 +121,7 @@
 		{{if not .Comments}}<p class="no-comments">No comments yet.</p>{{end}}
 	</section>
 
-	{{if not .Visitor}}
+	{{if and (not .Visitor) (not .Closed)}}
 	<div class="dock">
 		<a class="fake" href="#comment-form" data-comment-dock>add a comment…</a>
 	</div>

@@ -40,7 +40,8 @@
 		     and the one that sits next to the reaction icon and chips. */}}
 		{{if .IsAuthor}}<a href="/comments/{{.PublicID}}/edit">edit</a>{{end}}
 		{{if .CanDelete}}<form class="inline-form" method="post" action="/comments/{{.PublicID}}/delete" data-confirm="Delete this comment? This cannot be undone. Replies to it stay."><button type="submit">delete</button></form>{{end}}
-		{{if .LoggedIn}}<a class="reply-link" href="/comments/{{.PublicID}}/reply{{if .ReplyReturnTo}}?return_to={{.ReplyReturnTo}}{{end}}">reply</a>{{end}}
+		{{if .CanPin}}<form class="inline-form" method="post" action="/comments/{{.PublicID}}/{{if .Pinned}}unpin{{else}}pin{{end}}"><button type="submit">{{if .Pinned}}unpin{{else}}pin{{end}}</button></form>{{end}}
+		{{if and .LoggedIn (not .Closed)}}<a class="reply-link" href="/comments/{{.PublicID}}/reply{{if .ReplyReturnTo}}?return_to={{.ReplyReturnTo}}{{end}}">reply</a>{{end}}
 		{{if and (not .LoggedIn) .Focus}}<a class="lg" href="/login">log in to reply</a>{{end}}
 		{{if .CanReact}}
 		<details class="react">

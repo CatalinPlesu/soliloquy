@@ -67,7 +67,9 @@ func currentSessionHash(r *http.Request) string {
 // CSRF defence. AllowAnyOrigin turns it off, for QA servers only.
 func (s *Server) originCheck(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost && !s.cfg.AllowAnyOrigin && r.Header.Get("Origin") != s.baseOrigin {
+		// /mcp ignores cookies, so another site cannot use a visitor's
+		// login there.
+		if r.Method == http.MethodPost && r.URL.Path != mcpPath && !s.cfg.AllowAnyOrigin && r.Header.Get("Origin") != s.baseOrigin {
 			http.Error(w, "invalid origin", http.StatusForbidden)
 			return
 		}

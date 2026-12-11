@@ -37,6 +37,10 @@ type accountPageData struct {
 	// subscribe to Web Push. The script on the page reads it from the
 	// notifications section.
 	WebPushPublicKey string
+	HasAgentToken    bool
+	// NewAgentToken is set only in the response that creates the token.
+	NewAgentToken string
+	MCPURL        string
 }
 
 // ntfyFormValues is what the notifications form submitted. It survives a
@@ -88,6 +92,12 @@ func (s *Server) accountPageData(r *http.Request) (accountPageData, error) {
 	if user.IsAdmin {
 		data.Role = "admin"
 	}
+	hasToken, err := s.db.HasAgentToken(r.Context(), user.ID)
+	if err != nil {
+		return accountPageData{}, err
+	}
+	data.HasAgentToken = hasToken
+	data.MCPURL = s.absoluteURL(mcpPath)
 
 	if user.InvitedBy != nil {
 		inviter, err := s.db.UserByID(r.Context(), *user.InvitedBy)

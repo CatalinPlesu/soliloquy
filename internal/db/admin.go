@@ -55,7 +55,7 @@ func (db *DB) DeleteAccount(ctx context.Context, userID int64, now time.Time) er
 	// that it does not linger in the database rather than for display.
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE users
-		SET deleted_at = ?, ntfy_url = '', feed_token = NULL, about = ''
+		SET deleted_at = ?, ntfy_url = '', feed_token = NULL, agent_token_hash = NULL, about = ''
 		WHERE id = ? AND deleted_at IS NULL`,
 		now.Unix(), userID,
 	); err != nil {

@@ -328,7 +328,21 @@ main.wrap {
 	padding-top: 18px;
 }
 
+/* The header stays on screen, so deep in a long thread the way out is always
+   there. --header is its height, which anchors and other sticky elements must
+   clear. */
+:root {
+	--header: 53px;
+}
+
+html {
+	scroll-padding-top: var(--header);
+}
+
 .top {
+	position: sticky;
+	top: 0;
+	z-index: 8;
 	background: var(--panel);
 	border-bottom: 1px solid var(--line);
 }
@@ -1246,7 +1260,7 @@ nav.sub {
 
 .thread-page .toc {
 	position: sticky;
-	top: 16px;
+	top: calc(var(--header) + 16px);
 	flex: 1 1 180px;
 	min-width: 0;
 	max-width: 260px;
@@ -1691,7 +1705,7 @@ nav.sub {
    reader never loses the way back to the thread. */
 .comment-page .tbar {
 	position: sticky;
-	top: 0;
+	top: var(--header);
 	z-index: 4;
 	display: flex;
 	align-items: center;
@@ -2319,7 +2333,7 @@ nav.sub {
 
 .account-page .toc {
 	position: sticky;
-	top: 16px;
+	top: calc(var(--header) + 16px);
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
@@ -3866,4 +3880,25 @@ nav.sub {
 	.bare {
 		padding: 56px 16px;
 	}
+}
+
+/* Pinned comments and closed threads -------------------------------- */
+
+.pinned {
+	margin: 18px 0;
+}
+
+.pinned .pin {
+	margin-top: 8px;
+	padding: 10px 14px;
+	background: var(--panel);
+	border: 1px solid var(--line);
+	border-left: 3px solid var(--accent);
+	border-radius: 6px;
+}
+
+.closed-note {
+	margin: 18px 0;
+	color: var(--muted);
+	font: 13px var(--font-mono);
 }

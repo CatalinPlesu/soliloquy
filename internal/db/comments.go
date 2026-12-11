@@ -38,6 +38,7 @@ type Comment struct {
 	CreatedAt       time.Time
 	EditedAt        *time.Time
 	DeletedAt       *time.Time
+	PinnedAt        *time.Time
 	Score           int64
 	AuthorUsername  string
 	AuthorDeletedAt *time.Time
@@ -69,7 +70,7 @@ var commentColumns = `c.id, c.public_id, c.thread_id, t.public_id, c.parent_id,
 	(SELECT p.public_id FROM comments p WHERE p.id = c.parent_id),
 	c.author_id, c.body,
 	c.body_html, c.created_at, c.edited_at, c.deleted_at, c.score, u.username,
-	u.deleted_at,
+	u.deleted_at, c.pinned_at,
 	EXISTS(SELECT 1 FROM votes v
 		WHERE v.item_type = 'comment' AND v.item_id = c.id AND v.user_id = ?),
 	(SELECT v.reaction FROM votes v
@@ -86,6 +87,7 @@ func scanComment(row rowScanner) (*Comment, error) {
 		deletedAt       sql.NullInt64
 		authorDeletedAt sql.NullInt64
 		viewerReaction  sql.NullString
+		pinnedAt        sql.NullInt64
 	)
 	reactionCounts := make([]int64, len(CommentReactions))
 	dest := []any{
@@ -104,6 +106,7 @@ func scanComment(row rowScanner) (*Comment, error) {
 		&comment.Score,
 		&comment.AuthorUsername,
 		&authorDeletedAt,
+		&pinnedAt,
 		&comment.Voted,
 		&viewerReaction,
 	}
@@ -122,6 +125,7 @@ func scanComment(row rowScanner) (*Comment, error) {
 	comment.EditedAt = nullTimePtr(editedAt)
 	comment.DeletedAt = nullTimePtr(deletedAt)
 	comment.AuthorDeletedAt = nullTimePtr(authorDeletedAt)
+	comment.PinnedAt = nullTimePtr(pinnedAt)
 	if viewerReaction.Valid {
 		comment.Reaction = Reaction(viewerReaction.String)
 	}
@@ -135,6 +139,9 @@ func scanComment(row rowScanner) (*Comment, error) {
 // ErrCommentNotFound is returned when a comment cannot be created because its
 // thread or parent comment is missing or deleted.
 var ErrCommentNotFound = errors.New("comment target not found")
+
+// ErrThreadClosed is returned when a comment is posted in a closed thread.
+var ErrThreadClosed = errors.New("thread is closed")
 
 // CreateComment inserts a comment with the author's vote and moves the thread's
 // last activity time forward. The insert only happens while the thread is live
@@ -161,7 +168,7 @@ func (db *DB) CreateComment(ctx context.Context, threadID int64, parentID *int64
 		SELECT ?, ?, ?, ?, ?, ?, ?, 1
 		WHERE EXISTS (
 			SELECT 1 FROM threads t
-			WHERE t.id = ? AND t.deleted_at IS NULL
+			WHERE t.id = ? AND t.deleted_at IS NULL AND t.closed_at IS NULL
 		)
 		AND (
 			? IS NULL OR EXISTS (
@@ -180,6 +187,17 @@ func (db *DB) CreateComment(ctx context.Context, threadID int64, parentID *int64
 		return nil, err
 	}
 	if affected != 1 {
+		var closed bool
+		err := tx.QueryRowContext(ctx, `
+			SELECT EXISTS(SELECT 1 FROM threads
+			WHERE id = ? AND deleted_at IS NULL AND closed_at IS NOT NULL)`,
+			threadID).Scan(&closed)
+		if err != nil {
+			return nil, err
+		}
+		if closed {
+			return nil, ErrThreadClosed
+		}
 		return nil, ErrCommentNotFound
 	}
 
