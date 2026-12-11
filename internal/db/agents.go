@@ -45,11 +45,15 @@ func (db *DB) SetThreadClosed(ctx context.Context, threadID int64, closed bool, 
 // IdleThreadIDs returns open threads with no activity since before, the longest
 // idle first.
 func (db *DB) IdleThreadIDs(ctx context.Context, before time.Time, limit int) ([]int64, error) {
-	rows, err := db.QueryContext(ctx, `
+	return db.threadIDs(ctx, `
 		SELECT id FROM threads
 		WHERE deleted_at IS NULL AND closed_at IS NULL AND last_activity_at < ?
 		ORDER BY last_activity_at, id
 		LIMIT ?`, before.Unix(), limit)
+}
+
+func (db *DB) threadIDs(ctx context.Context, query string, args ...any) ([]int64, error) {
+	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -64,6 +68,21 @@ func (db *DB) IdleThreadIDs(ctx context.Context, before time.Time, limit int) ([
 		ids = append(ids, id)
 	}
 	return ids, rows.Err()
+}
+
+// UnsummarisedThreadIDs returns closed threads that have no summary yet.
+func (db *DB) UnsummarisedThreadIDs(ctx context.Context, limit int) ([]int64, error) {
+	return db.threadIDs(ctx, `
+		SELECT id FROM threads
+		WHERE deleted_at IS NULL AND closed_at IS NOT NULL AND summary = ''
+		ORDER BY closed_at, id
+		LIMIT ?`, limit)
+}
+
+// SetSummary stores the summary of a thread, if it is still closed.
+func (db *DB) SetSummary(ctx context.Context, threadID int64, summary string) error {
+	_, err := db.ExecContext(ctx, `UPDATE threads SET summary = ? WHERE id = ? AND closed_at IS NOT NULL`, summary, threadID)
+	return err
 }
 
 // CloseWithSummary closes a thread and stores its summary, only if the thread

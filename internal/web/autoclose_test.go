@@ -27,6 +27,13 @@ func TestIdleThreadsCloseOnlyWithASummary(t *testing.T) {
 		return thread.ID
 	}
 	idle, fresh := newThread(31), newThread(29)
+	publicID := func(id int64) string {
+		thread, err := server.db.ThreadByID(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return thread.PublicID
+	}
 	check := func(step string, id int64, wantClosed bool, wantSummary string) {
 		t.Helper()
 		server.closeIdleThreads(ctx)
@@ -49,4 +56,12 @@ func TestIdleThreadsCloseOnlyWithASummary(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("reopened", idle, false, "")
+
+	// Closing by hand writes a summary too.
+	response := postForm(t, server, "/threads/"+publicID(fresh)+"/close", nil, signIn(t, server, author))
+	if response.Code != http.StatusSeeOther {
+		t.Fatalf("close: status %d", response.Code)
+	}
+	server.waitBackground()
+	check("closed by hand", fresh, true, "**Resolution:** done.")
 }

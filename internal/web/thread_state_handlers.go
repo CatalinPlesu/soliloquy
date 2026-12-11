@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/skorokithakis/soliloquy/internal/auth"
@@ -23,6 +24,10 @@ func (s *Server) handleSetThreadClosed(closed bool) http.HandlerFunc {
 		if err := s.db.SetThreadClosed(r.Context(), thread.ID, closed, s.now()); err != nil {
 			s.serverError(w, err)
 			return
+		}
+		if closed && s.aiConfigured() {
+			// The model takes a few seconds, so the page does not wait.
+			s.goBackground(func() { s.summariseClosed(context.Background(), thread.ID) })
 		}
 		http.Redirect(w, r, threadPath(thread.PublicID), http.StatusSeeOther)
 	}

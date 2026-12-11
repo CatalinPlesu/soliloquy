@@ -321,9 +321,9 @@ go test ./...
 
 ## Closing idle threads
 
-Optional. Threads with no activity for the given number of days are summarised
-by an AI model and closed, and the summary is shown at the top. Add this to
-`.env` and restart:
+Optional. With an AI model configured, every closed thread gets a summary at
+the top. Threads with no new comment for the given number of days are also
+closed automatically. Add this to `.env` and restart:
 
 ```
 SOLILOQUY_AUTOCLOSE_DAYS=30
@@ -336,8 +336,8 @@ Any OpenAI-compatible API works. For Ollama on the same machine, use
 `SOLILOQUY_AI_URL=http://host.docker.internal:11434/v1` and no key; Ollama must
 listen on an address the container can reach.
 
-The thread's text is sent to that API. If the call fails, the thread stays open
-and is tried again an hour later. The author can reopen a closed thread, which
+The thread's text is sent to that API. If the call fails, it is tried again an
+hour later; an idle thread stays open until then. The author can reopen a closed thread, which
 removes the summary.
 
 ## Projects
