@@ -1,7 +1,24 @@
 {{define "content"}}
 <div class="front-page">
 	<div class="pagehead">
+		{{if or .Boards .Board}}
+		{{/* The title is the project filter. Without JavaScript it is a plain list of links; app.js adds the search. */}}
+		<details class="projects">
+			<summary aria-label="Filter by project"><h1 class="pt"><span class="p">~/</span>threads{{if .Board}}<span class="p">/</span>{{.Board}}{{end}} <span class="caret" aria-hidden="true">▾</span></h1></summary>
+			<div class="projects-menu">
+				<input class="inp" type="text" placeholder="search projects…" aria-label="Search projects" autocomplete="off" spellcheck="false" hidden data-project-search>
+				<ul>
+					<li><a{{if not .Board}} class="on" aria-current="true"{{end}} href="/{{if .SortTop}}?sort=top{{end}}" data-all>all projects</a></li>
+					{{range .Boards}}
+					<li><a{{if eq .Board $.Board}} class="on" aria-current="true"{{end}} href="/?board={{.Board}}{{if $.SortTop}}&amp;sort=top{{end}}" data-project="{{.Board}}"><b>{{.Board}}</b> <span>{{.Threads}}</span></a></li>
+					{{end}}
+				</ul>
+				<p class="none" hidden>No project matches.</p>
+			</div>
+		</details>
+		{{else}}
 		<h1 class="pt"><span class="p">~/</span>threads</h1>
+		{{end}}
 		{{/* Each link starts again at page 1, because the same page number is a different set of threads under the other order. */}}
 		<nav class="sort" aria-label="Sort threads">
 			<a class="label{{if not .SortTop}} on{{end}}" href="/{{if .Board}}?board={{.Board}}{{end}}"{{if not .SortTop}} aria-current="page"{{end}}>active</a>
@@ -9,15 +26,6 @@
 			<a class="label{{if .SortTop}} on{{end}}" href="/?sort=top{{if .Board}}&amp;board={{.Board}}{{end}}"{{if .SortTop}} aria-current="page"{{end}}>top</a>
 		</nav>
 	</div>
-
-	{{if or .Boards .Board}}
-	<nav class="boards" aria-label="Filter by project">
-		<a{{if not .Board}} class="on" aria-current="true"{{end}} href="/{{if .SortTop}}?sort=top{{end}}">all</a>
-		{{range .Boards}}
-		<a{{if eq .Board $.Board}} class="on" aria-current="true"{{end}} href="/?board={{.Board}}{{if $.SortTop}}&amp;sort=top{{end}}">{{.Board}} <span>{{.Threads}}</span></a>
-		{{end}}
-	</nav>
-	{{end}}
 
 	{{if .Threads}}
 	<ol class="list">

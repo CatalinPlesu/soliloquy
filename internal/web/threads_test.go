@@ -546,10 +546,12 @@ func TestFrontPageTopSortKeepsSortInPageLinks(t *testing.T) {
 	for i := 0; i < threadsPerPage+1; i++ {
 		createThreadDirect(t, server, alice, fmt.Sprintf("Thread %02d", i), "", "body", base.Add(time.Duration(i)*time.Minute))
 	}
-	// A score this high lifts the oldest thread to the top of the top order,
-	// above the newest thread, and pushes the second-oldest to page 2.
-	if _, err := server.db.Exec("UPDATE threads SET score = 100 WHERE title = 'Thread 00'"); err != nil {
-		t.Fatalf("raise score: %v", err)
+	// A comment lifts the oldest thread to the top of the top order, above the
+	// newest thread, and pushes the second-oldest to page 2.
+	if _, err := server.db.Exec(`
+		INSERT INTO comments (thread_id, author_id, body, body_html, created_at, public_id)
+		SELECT id, author_id, 'c', 'c', created_at, 'abcdefgh' FROM threads WHERE title = 'Thread 00'`); err != nil {
+		t.Fatalf("add comment: %v", err)
 	}
 
 	first := doRequest(t, server, http.MethodGet, "/?sort=top", nil, cookie, "")
@@ -561,7 +563,7 @@ func TestFrontPageTopSortKeepsSortInPageLinks(t *testing.T) {
 		t.Error("top page has no next-page link that keeps the sort")
 	}
 	if strings.Index(body, "Thread 00") > strings.Index(body, "Thread 30") {
-		t.Error("top page does not put the high-score thread above the newest threads")
+		t.Error("top page does not put the commented thread above the newest threads")
 	}
 	if !strings.Contains(body, `class="label on" href="/?sort=top"`) || strings.Contains(body, `class="label on" href="/"`) {
 		t.Error("top page does not mark top as the current order")

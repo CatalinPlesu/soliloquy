@@ -2918,3 +2918,128 @@ document.addEventListener("keydown", (event) => {
 		event.preventDefault();
 	}
 });
+
+// Fuzzy search in the project filter. A name matches when it contains the
+// typed characters in order; matches at the start of a word and runs of
+// adjacent characters rank higher. Arrows move, Enter opens, Escape closes.
+(() => {
+	const menu = document.querySelector("details.projects");
+	if (!menu) {
+		return;
+	}
+	const input = menu.querySelector("[data-project-search]");
+	const list = menu.querySelector("ul");
+	const none = menu.querySelector(".none");
+	const all = list.querySelector("[data-all]").parentElement;
+	const projects = [...list.querySelectorAll("[data-project]")].map((link, order) => ({
+		link,
+		order,
+		item: link.parentElement,
+		name: link.dataset.project,
+		label: link.querySelector("b"),
+	}));
+	let active = null;
+	input.hidden = false;
+
+	// match returns the score and matched positions, or null. It tries every
+	// place the first character occurs and keeps the best.
+	const match = (name, query) => {
+		let best = null;
+		for (let start = name.indexOf(query[0]); start >= 0; start = name.indexOf(query[0], start + 1)) {
+			const positions = [];
+			let score = 0;
+			let from = start;
+			for (const character of query) {
+				const at = name.indexOf(character, from);
+				if (at < 0) {
+					return best;
+				}
+				if (at === 0 || /[-_ .]/.test(name[at - 1])) {
+					score += 8;
+				}
+				if (positions.length && positions[positions.length - 1] === at - 1) {
+					score += 5;
+				}
+				positions.push(at);
+				from = at + 1;
+			}
+			score -= positions[positions.length - 1] - positions[0] + start * 0.1 + name.length * 0.01;
+			if (!best || score > best.score) {
+				best = { score, positions };
+			}
+		}
+		return best;
+	};
+
+	const highlight = (project, positions) => {
+		project.label.replaceChildren(...[...project.name].map((character, i) => {
+			if (!positions.includes(i)) {
+				return document.createTextNode(character);
+			}
+			const mark = document.createElement("mark");
+			mark.textContent = character;
+			return mark;
+		}));
+	};
+
+	const visible = () => [...list.children].filter((item) => !item.hidden).map((item) => item.firstElementChild);
+
+	const select = (link) => {
+		if (active) {
+			active.classList.remove("active");
+		}
+		active = link || null;
+		if (active) {
+			active.classList.add("active");
+			active.scrollIntoView({ block: "nearest" });
+		}
+	};
+
+	const filter = () => {
+		const query = input.value.toLowerCase().replace(/\s+/g, "");
+		const ranked = projects.map((project) => ({
+			project,
+			found: query ? match(project.name, query) : { score: 0, positions: [] },
+		}));
+		ranked.sort((a, b) => (b.found?.score ?? -Infinity) - (a.found?.score ?? -Infinity) || a.project.order - b.project.order);
+		for (const { project, found } of ranked) {
+			project.item.hidden = !found;
+			highlight(project, found ? found.positions : []);
+			list.append(project.item);
+		}
+		all.hidden = query !== "";
+		none.hidden = visible().length > 0;
+		select(visible()[0]);
+	};
+
+	input.addEventListener("input", filter);
+	input.addEventListener("keydown", (event) => {
+		const links = visible();
+		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+			event.preventDefault();
+			const step = event.key === "ArrowDown" ? 1 : -1;
+			select(links[(links.indexOf(active) + step + links.length) % links.length]);
+		} else if (event.key === "Enter" && active) {
+			event.preventDefault();
+			active.click();
+		}
+	});
+	menu.addEventListener("toggle", () => {
+		if (menu.open) {
+			input.value = "";
+			filter();
+			input.focus();
+		}
+	});
+	menu.addEventListener("keydown", (event) => {
+		if (event.key === "Escape") {
+			menu.open = false;
+			menu.querySelector("summary").focus();
+		}
+	});
+	document.addEventListener("click", (event) => {
+		if (menu.open && !menu.contains(event.target)) {
+			menu.open = false;
+		}
+	});
+})();

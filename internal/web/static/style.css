@@ -3905,26 +3905,102 @@ nav.sub {
 
 /* Project filter ---------------------------------------------------- */
 
-.boards {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-	margin: 0 0 14px;
-	font: 12px var(--font-mono);
+.projects {
+	position: relative;
 }
 
-.boards a {
-	padding: 4px 10px;
+.projects summary {
+	list-style: none;
+	cursor: pointer;
+}
+
+.projects summary::-webkit-details-marker {
+	display: none;
+}
+
+.projects summary .pt {
+	margin: 0;
+}
+
+.projects .caret {
 	color: var(--muted);
-	border: 1px solid var(--line);
-	border-radius: 999px;
+	font-size: 0.75em;
 }
 
-.boards a.on {
+.projects summary:hover .caret {
 	color: var(--accent);
-	border-color: var(--accent);
 }
 
-.boards span {
-	opacity: 0.7;
+.projects-menu {
+	position: absolute;
+	top: calc(100% + 6px);
+	left: 0;
+	z-index: 7;
+	width: min(300px, calc(100vw - 32px));
+	padding: 8px;
+	background: var(--panel);
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
+	font: 13px var(--font-mono);
+}
+
+.projects-menu input {
+	box-sizing: border-box;
+	width: 100%;
+	margin-bottom: 6px;
+}
+
+.projects-menu ul {
+	max-height: min(320px, 60vh);
+	margin: 0;
+	padding: 0;
+	overflow-y: auto;
+	list-style: none;
+}
+
+.projects-menu a {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 6px 8px;
+	color: var(--ink);
+	border-radius: 4px;
+}
+
+.projects-menu b {
+	font-weight: 400;
+}
+
+.projects-menu span,
+.projects-menu .none {
+	color: var(--muted);
+}
+
+.projects-menu a.on {
+	color: var(--accent);
+}
+
+.projects-menu a:hover,
+.projects-menu a.active {
+	background: var(--bg);
+	text-decoration: none;
+	box-shadow: inset 2px 0 var(--accent);
+}
+
+.projects-menu mark {
+	color: var(--accent);
+	background: none;
+}
+
+.projects-menu .none {
+	margin: 6px 8px;
+}
+
+@media (max-width: 640px) {
+	/* The mobile design hides the heading, but here it is the filter. */
+	.front-page .pagehead .projects .pt {
+		display: block;
+		font-size: 15px;
+	}
 }
