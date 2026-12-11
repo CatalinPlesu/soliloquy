@@ -1,7 +1,10 @@
 {{/* thread-title is shared by the thread page and the live thread edit event,
      so the link and domain markup cannot drift. This file is parsed into both
      the page templates and the live-update template set. */}}
-{{define "thread-title"}}{{if .URL}}<a href="{{.URL}}" rel="nofollow noopener">{{.Title}}</a> <span class="dom">{{.Domain}}</span>{{else}}{{.Title}}{{end}}{{end}}
+{{define "thread-title"}}{{template "project-link" .}}{{if .URL}}<a href="{{.URL}}" rel="nofollow noopener">{{.Heading}}</a> <span class="dom">{{.Domain}}</span>{{else}}{{.Heading}}{{end}}{{end}}
+
+{{/* project-link opens the front page filtered to the thread's project. */}}
+{{define "project-link"}}{{if .Project}}<a class="project" href="/?board={{.Project}}" title="All threads in {{.Project}}">{{.ProjectLabel}}</a> {{end}}{{end}}
 
 {{define "comment"}}
 <li class="c{{if .New}} new{{end}}{{if .Focus}} focus{{end}}" id="c{{.PublicID}}" data-comment-id="{{.PublicID}}">
