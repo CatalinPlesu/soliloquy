@@ -4039,3 +4039,18 @@ a.project:hover {
 	text-decoration: underline;
 	text-underline-offset: 3px;
 }
+
+/* Project suggestions under the thread title field. It sits in the flow
+   below the input, so it never covers what is being typed. */
+.projects-menu.complete {
+	position: static;
+	margin-top: 4px;
+}
+
+.projects-menu.complete[hidden] {
+	display: none;
+}
+
+.projects-menu.complete ul {
+	max-height: 224px;
+}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -94,6 +95,8 @@ type threadPageData struct {
 
 type threadFormPageData struct {
 	PageData
+	// Boards are the projects the title field suggests after a "[".
+	Boards      []board
 	Heading     string
 	Action      string
 	SubmitLabel string
@@ -529,6 +532,12 @@ func (s *Server) renderThreadForm(w http.ResponseWriter, r *http.Request, status
 		BodyLength:  utf8.RuneCountInString(values.Body),
 	}
 	data.Error = message
+	// Suggestions are a convenience, so the form still works without them.
+	boards, err := s.boards(r.Context())
+	if err != nil {
+		slog.Error("list projects", "error", err)
+	}
+	data.Boards = boards
 	s.renderStatus(w, status, "thread_form", data)
 }
 

@@ -2919,6 +2919,36 @@ document.addEventListener("keydown", (event) => {
 	}
 });
 
+// fuzzyMatch returns the score and matched positions, or null. It tries every
+// place the first character occurs and keeps the best.
+const fuzzyMatch = (name, query) => {
+	let best = null;
+	for (let start = name.indexOf(query[0]); start >= 0; start = name.indexOf(query[0], start + 1)) {
+		const positions = [];
+		let score = 0;
+		let from = start;
+		for (const character of query) {
+			const at = name.indexOf(character, from);
+			if (at < 0) {
+				return best;
+			}
+			if (at === 0 || /[-_ .]/.test(name[at - 1])) {
+				score += 8;
+			}
+			if (positions.length && positions[positions.length - 1] === at - 1) {
+				score += 5;
+			}
+			positions.push(at);
+			from = at + 1;
+		}
+		score -= positions[positions.length - 1] - positions[0] + start * 0.1 + name.length * 0.01;
+		if (!best || score > best.score) {
+			best = { score, positions };
+		}
+	}
+	return best;
+};
+
 // Fuzzy search in the project filter. A name matches when it contains the
 // typed characters in order; matches at the start of a word and runs of
 // adjacent characters rank higher. Arrows move, Enter opens, Escape closes.
@@ -2940,36 +2970,6 @@ document.addEventListener("keydown", (event) => {
 	}));
 	let active = null;
 	input.hidden = false;
-
-	// match returns the score and matched positions, or null. It tries every
-	// place the first character occurs and keeps the best.
-	const match = (name, query) => {
-		let best = null;
-		for (let start = name.indexOf(query[0]); start >= 0; start = name.indexOf(query[0], start + 1)) {
-			const positions = [];
-			let score = 0;
-			let from = start;
-			for (const character of query) {
-				const at = name.indexOf(character, from);
-				if (at < 0) {
-					return best;
-				}
-				if (at === 0 || /[-_ .]/.test(name[at - 1])) {
-					score += 8;
-				}
-				if (positions.length && positions[positions.length - 1] === at - 1) {
-					score += 5;
-				}
-				positions.push(at);
-				from = at + 1;
-			}
-			score -= positions[positions.length - 1] - positions[0] + start * 0.1 + name.length * 0.01;
-			if (!best || score > best.score) {
-				best = { score, positions };
-			}
-		}
-		return best;
-	};
 
 	const highlight = (project, positions) => {
 		project.label.replaceChildren(...[...project.name].map((character, i) => {
@@ -2999,7 +2999,7 @@ document.addEventListener("keydown", (event) => {
 		const query = input.value.toLowerCase().replace(/\s+/g, "");
 		const ranked = projects.map((project) => ({
 			project,
-			found: query ? match(project.name, query) : { score: 0, positions: [] },
+			found: query ? fuzzyMatch(project.name, query) : { score: 0, positions: [] },
 		}));
 		ranked.sort((a, b) => (b.found?.score ?? -Infinity) - (a.found?.score ?? -Infinity) || a.project.order - b.project.order);
 		for (const { project, found } of ranked) {
@@ -3042,4 +3042,87 @@ document.addEventListener("keydown", (event) => {
 			menu.open = false;
 		}
 	});
+})();
+
+// Typing "[" at the start of a thread title suggests the existing projects.
+// Arrows move, Enter or Tab picks, Escape closes.
+(() => {
+	const menu = document.querySelector("[data-project-complete]");
+	const input = document.getElementById("thread-title");
+	if (!menu || !input) {
+		return;
+	}
+	const list = menu.querySelector("ul");
+	const projects = [...list.querySelectorAll("[data-project]")].map((link, order) => ({
+		link,
+		order,
+		name: link.dataset.project,
+	}));
+	let shown = [];
+	let active = 0;
+
+	// typed is what follows an unclosed "[" before the cursor, or null.
+	const typed = () => {
+		const found = /^\s*\[([^\[\]]*)$/.exec(input.value.slice(0, input.selectionStart));
+		return found ? found[1].toLowerCase() : null;
+	};
+
+	const mark = () => {
+		shown.forEach((project, i) => project.link.classList.toggle("active", i === active));
+		shown[active]?.link.scrollIntoView({ block: "nearest" });
+	};
+
+	const update = () => {
+		const query = typed();
+		shown = query === null ? [] : projects
+			.map((project) => ({ project, found: query ? fuzzyMatch(project.name, query.trim() || query) : { score: 0 } }))
+			.filter((entry) => entry.found)
+			.sort((a, b) => b.found.score - a.found.score || a.project.order - b.project.order)
+			.map((entry) => entry.project);
+		list.replaceChildren(...shown.map((project) => project.link.parentElement));
+		menu.hidden = shown.length === 0;
+		active = 0;
+		mark();
+	};
+
+	// pick replaces the unfinished prefix with the whole one and keeps the
+	// rest of the title.
+	const pick = (name) => {
+		const rest = input.value.slice(input.selectionStart).replace(/^[^\s\[\]]*\]/, "").trimStart();
+		const prefix = `[${name}] `;
+		input.value = prefix + rest;
+		input.setSelectionRange(prefix.length, prefix.length);
+		menu.hidden = true;
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		input.focus();
+	};
+
+	input.addEventListener("input", update);
+	input.addEventListener("click", update);
+	input.addEventListener("blur", () => { menu.hidden = true; });
+	input.addEventListener("keydown", (event) => {
+		if (menu.hidden) {
+			return;
+		}
+		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+			event.preventDefault();
+			active = (active + (event.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length;
+			mark();
+		} else if (event.key === "Enter" || event.key === "Tab") {
+			event.preventDefault();
+			pick(shown[active].name);
+		} else if (event.key === "Escape") {
+			event.preventDefault();
+			menu.hidden = true;
+		}
+	});
+	// mousedown rather than click, so the field does not lose focus first.
+	menu.addEventListener("mousedown", (event) => {
+		event.preventDefault();
+		const link = event.target.closest("[data-project]");
+		if (link) {
+			pick(link.dataset.project);
+		}
+	});
+	menu.addEventListener("click", (event) => event.preventDefault());
 })();

@@ -13,7 +13,12 @@
 			</div>
 			<div class="field">
 				<label for="thread-title">title</label>
-				<input id="thread-title" class="inp" name="title" value="{{.FormTitle}}" maxlength="200" required data-counter-name="title">
+				<input id="thread-title" class="inp" name="title" value="{{.FormTitle}}" maxlength="200" required data-counter-name="title" autocomplete="off">
+				{{if .Boards}}
+				<div class="projects-menu complete" hidden data-project-complete>
+					<ul>{{range .Boards}}<li><a href="#" data-project="{{.Board}}"><b>{{.Board}}</b> <span>{{.Threads}}</span></a></li>{{end}}</ul>
+				</div>
+				{{end}}
 				<div class="hint"><span data-title-status></span><span data-counter="title">{{.TitleLength}} / 200</span></div>
 			</div>
 			<div class="field">
