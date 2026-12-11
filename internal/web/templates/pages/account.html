@@ -1,8 +1,13 @@
 {{define "content"}}
 <div class="account-page">
 	<div class="pagehead">
-		<h1 class="pt"><span class="p">~/</span>account</h1>
+		<h1 class="pt">Account</h1>
 		<span class="sp"></span>
+		<a class="btn" href="/invites">invites</a>
+		{{if .CurrentUser.IsAdmin}}
+		<a class="btn" href="/admin/users">users</a>
+		<a class="btn" href="/admin/settings">forum settings</a>
+		{{end}}
 		<form class="inline-form" method="post" action="/logout">
 			<button class="btn" type="submit">log out</button>
 		</form>

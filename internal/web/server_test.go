@@ -55,7 +55,6 @@ func TestIndexPage(t *testing.T) {
 		`<h1 class="pt"><span class="p">~/</span>all</h1>`,
 		`class="sq auto"`,
 		`class="top"`,
-		`href="/invites">invites</a>`,
 		staticURL(t, "style.css"),
 		staticURL(t, "app.js"),
 		"alice",
@@ -67,19 +66,19 @@ func TestIndexPage(t *testing.T) {
 	}
 }
 
-func TestAdminNavOnlyForAdmins(t *testing.T) {
+func TestAdminLinksOnlyForAdmins(t *testing.T) {
 	server := newTestServer(t)
 	user := createTestUser(t, server, "alice", false)
 	admin := createTestUser(t, server, "bob", true)
 
-	userBody := doRequest(t, server, http.MethodGet, "/", nil, signIn(t, server, user), "").Body.String()
-	if strings.Contains(userBody, `href="/admin/users"`) {
-		t.Error("normal user sees the admin nav item")
+	userBody := doRequest(t, server, http.MethodGet, "/account", nil, signIn(t, server, user), "").Body.String()
+	if !strings.Contains(userBody, `href="/invites"`) || strings.Contains(userBody, `href="/admin/users"`) {
+		t.Error("a normal user's account page needs the invites link and no admin link")
 	}
 
-	adminBody := doRequest(t, server, http.MethodGet, "/", nil, signIn(t, server, admin), "").Body.String()
-	if !strings.Contains(adminBody, `href="/admin/users">admin</a>`) {
-		t.Error("admin does not see the admin nav item")
+	adminBody := doRequest(t, server, http.MethodGet, "/account", nil, signIn(t, server, admin), "").Body.String()
+	if !strings.Contains(adminBody, `href="/admin/users"`) {
+		t.Error("an admin's account page has no admin link")
 	}
 }
 
@@ -98,11 +97,6 @@ func TestLayoutShowsThemeFooterAndCurrentNav(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("layout does not contain %q", want)
 		}
-	}
-
-	invitesBody := doRequest(t, server, http.MethodGet, "/invites", nil, signIn(t, server, user), "").Body.String()
-	if !strings.Contains(invitesBody, `class="on" aria-current="page" href="/invites">invites</a>`) {
-		t.Error("invites navigation item is not marked current")
 	}
 }
 

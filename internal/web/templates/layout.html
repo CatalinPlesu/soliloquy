@@ -1,4 +1,4 @@
-{{define "mainnav"}}<a{{if eq .Nav "threads"}} class="on" aria-current="page"{{end}} href="/">threads</a>{{with .CurrentUser}}<a{{if eq $.Nav "invites"}} class="on" aria-current="page"{{end}} href="/invites">invites</a>{{if .IsAdmin}}<a{{if eq $.Nav "admin"}} class="on" aria-current="page"{{end}} href="/admin/users">admin</a>{{end}}{{end}}{{end}}
+{{define "mainnav"}}<a{{if eq .Nav "threads"}} class="on" aria-current="page"{{end}} href="/">threads</a>{{end}}
 
 {{define "layout"}}<!doctype html>
 <html lang="en" class="sq {{if .Theme}}{{.Theme}}{{else}}auto{{end}}">
