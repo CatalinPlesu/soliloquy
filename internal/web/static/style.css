@@ -4006,3 +4006,26 @@ nav.sub {
 		font-size: 15px;
 	}
 }
+
+/* Tabs shared by the account, invite and admin pages ---------------- */
+
+.areatabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 20px;
+	margin-bottom: 18px;
+	border-bottom: 1px solid var(--line);
+	font: 13px var(--font-mono);
+}
+
+.areatabs a {
+	margin-bottom: -1px;
+	padding: 4px 0 8px;
+	color: var(--muted);
+	border-bottom: 2px solid transparent;
+}
+
+.areatabs a.on {
+	color: var(--ink);
+	border-bottom-color: var(--accent);
+}

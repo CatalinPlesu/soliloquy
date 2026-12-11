@@ -1,5 +1,17 @@
 {{define "mainnav"}}<a{{if eq .Nav "threads"}} class="on" aria-current="page"{{end}} href="/">threads</a>{{end}}
 
+{{/* areatabs links the account, invite and admin pages to each other. It shows nothing on other pages. */}}
+{{define "areatabs"}}{{if .CurrentUser}}{{if or (eq .Nav "account") (eq .Nav "invites") (eq .Nav "users") (eq .Nav "settings")}}
+<nav class="areatabs" aria-label="Account and admin">
+	<a{{if eq .Nav "account"}} class="on" aria-current="page"{{end}} href="/account">account</a>
+	<a{{if eq .Nav "invites"}} class="on" aria-current="page"{{end}} href="/invites">invites</a>
+	{{if .CurrentUser.IsAdmin}}
+	<a{{if eq .Nav "users"}} class="on" aria-current="page"{{end}} href="/admin/users">users</a>
+	<a{{if eq .Nav "settings"}} class="on" aria-current="page"{{end}} href="/admin/settings">forum settings</a>
+	{{end}}
+</nav>
+{{end}}{{end}}{{end}}
+
 {{define "layout"}}<!doctype html>
 <html lang="en" class="sq {{if .Theme}}{{.Theme}}{{else}}auto{{end}}">
 <head>
@@ -54,6 +66,7 @@
 		<div class="bare-inner">
 			<a class="logo" href="/" aria-label="{{.ForumName}} home"><span class="p">›</span>{{.ForumName}}<span class="cur"></span></a>
 {{end}}
+		{{template "areatabs" .}}
 		{{template "content" .}}
 {{if not (or .CurrentUser .Visitor)}}
 		</div>

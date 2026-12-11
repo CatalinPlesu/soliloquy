@@ -353,10 +353,14 @@ func navSection(path string) string {
 	switch {
 	case path == "/" || strings.HasPrefix(path, "/threads/") || strings.HasPrefix(path, "/comments/"):
 		return "threads"
-	case path == "/invites" || path == "/tree":
+	case path == "/invites" || strings.HasPrefix(path, "/invites/") || path == "/tree":
 		return "invites"
-	case strings.HasPrefix(path, "/admin/"):
-		return "admin"
+	case strings.HasPrefix(path, "/admin/users"):
+		return "users"
+	case strings.HasPrefix(path, "/admin/settings"):
+		return "settings"
+	case path == "/account" || strings.HasPrefix(path, "/account/") || path == "/password":
+		return "account"
 	default:
 		return ""
 	}
