@@ -248,84 +248,26 @@ type ThreadOrder int
 const (
 	// ThreadOrderActive orders by the most recent activity.
 	ThreadOrderActive ThreadOrder = iota
-	// ThreadOrderTop orders by rank, so that threads with high scores can
-	// rise above recent ones.
+	// ThreadOrderTop puts the threads with the most comments first.
 	ThreadOrderTop
 )
 
-// topRankActivityWeight is K in the top rank, rank = position + K * log2(score
-// + P). The score term grows by K each time (score + P) doubles, and position
-// counts posts, so one doubling of (score + P) is worth K posts. Doubling the
-// score alone adds less than K, because P does not double with it. With K = 20
-// and P = 4, a score going from 1 to 2 adds about 5.3 rank points and one going
-// from 10 to 20 adds about 15.5. The value was tuned on the QA data set. It is
-// interpolated into the query as a number, so changing it cannot break the SQL.
-const topRankActivityWeight = 20
-
-// topRankJoins are the joins the top order adds to the list query.
-//
-// recent_scores is P, the average score of the 30 newest live threads, at least
-// 1. It is added to every score inside the logarithm, so the larger it is
-// compared with a thread's score, the less each vote adds to the rank. That is
-// what keeps a few votes from moving a thread far. The floor keeps the
-// logarithm's argument at or above 2, so a new thread with the starting score
-// of 1 still gets some credit for its score. It is joined with CROSS JOIN so
-// that SQLite computes it once for the query, not once per thread row.
-//
-// activity gives every distinct creation time its position: the number of
-// threads and comments, deleted ones included, created strictly earlier. It
-// is a running total of the posts created up to and including each time,
-// without the posts at that time itself. Many threads can share a creation
-// time, but no two rows of activity do, so the join cannot multiply thread
-// rows. Because position counts older posts only, a new post leaves the rank
-// of every existing thread as it was. It counts for the threads created after
-// it, which each start one post further along, so new threads rise above old
-// ones without the old ones moving among themselves.
-const topRankJoins = `
-		CROSS JOIN (
-			SELECT MAX(1, AVG(score)) AS average_score
-			FROM (
-				SELECT score FROM threads
-				WHERE deleted_at IS NULL
-				ORDER BY created_at DESC, id DESC
-				LIMIT 30
-			)
-		) AS recent_scores
-		JOIN (
-			SELECT created_at,
-				SUM(posts) OVER (ORDER BY created_at) - posts AS position
-			FROM (
-				SELECT created_at, COUNT(*) AS posts
-				FROM (SELECT created_at FROM threads UNION ALL SELECT created_at FROM comments)
-				GROUP BY created_at
-			)
-		) AS activity ON activity.created_at = t.created_at`
-
-// topRankOrderBy is the ORDER BY of the top order,
-// rank = position + K * log2(score + P), highest first. %d receives
-// topRankActivityWeight. Newer threads win ties.
-//
-// The rank is rounded to six decimals before it is compared. Two ranks that
-// are equal on paper, such as position 100 + K * log2(10) and position 120 +
-// K * log2(5), can differ in their last bits, and that difference would decide
-// the order before the newer-first tie-break is reached, with the older thread
-// first. Six decimals are far finer than any real difference between ranks,
-// which are sums of an integer and a multiple of a logarithm, so rounding
-// cannot change the order of two ranks that are truly different.
-const topRankOrderBy = `ORDER BY ROUND(activity.position + %d * log2(t.score + recent_scores.average_score), 6) DESC,
-		t.created_at DESC, t.id DESC`
+// topOrderBy ranks by the number of live comments. Votes do not count: on a
+// forum of one person and some agents nearly every post has a single one.
+// Threads with equal counts are ordered by latest activity.
+const topOrderBy = `ORDER BY (SELECT COUNT(*) FROM comments c WHERE c.thread_id = t.id AND c.deleted_at IS NULL) DESC,
+		t.last_activity_at DESC, t.id DESC`
 
 // ListThreads returns live threads in the given order, along with the viewer's
 // vote and read state. Ties are broken by the newest thread. Callers ask for
 // one row more than the page size to find out whether another page exists.
 func (db *DB) ListThreads(ctx context.Context, viewerID int64, limit, offset int, order ThreadOrder) ([]Thread, error) {
-	var joins, orderBy string
+	var orderBy string
 	switch order {
 	case ThreadOrderActive:
 		orderBy = "ORDER BY t.last_activity_at DESC, t.id DESC"
 	case ThreadOrderTop:
-		joins = topRankJoins
-		orderBy = fmt.Sprintf(topRankOrderBy, topRankActivityWeight)
+		orderBy = topOrderBy
 	default:
 		return nil, fmt.Errorf("db: unknown thread order %d", order)
 	}
@@ -334,7 +276,7 @@ func (db *DB) ListThreads(ctx context.Context, viewerID int64, limit, offset int
 	// thread_reads join and the viewer's users join.
 	rows, err := db.QueryContext(ctx, `
 		SELECT `+threadListColumns+`
-		FROM threads t JOIN users u ON u.id = t.author_id`+joins+`
+		FROM threads t JOIN users u ON u.id = t.author_id
 		LEFT JOIN thread_reads r ON r.thread_id = t.id AND r.user_id = ?
 		LEFT JOIN users vu ON vu.id = ?
 		WHERE t.deleted_at IS NULL
