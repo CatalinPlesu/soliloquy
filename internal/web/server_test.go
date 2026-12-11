@@ -52,7 +52,7 @@ func TestIndexPage(t *testing.T) {
 		t.Error("index shows the pagination bar when there is only one page")
 	}
 	for _, want := range []string{
-		`<h1 class="pt"><span class="p">~/</span>threads</h1>`,
+		`<h1 class="pt"><span class="p">~/</span>all</h1>`,
 		`class="sq auto"`,
 		`class="top"`,
 		`href="/invites">invites</a>`,

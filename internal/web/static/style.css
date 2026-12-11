@@ -3952,7 +3952,9 @@ nav.sub {
 }
 
 .projects-menu ul {
-	max-height: min(320px, 60vh);
+	/* Down to the bottom of the screen: 172px is the header, the title and
+	   the search box above the list. */
+	max-height: max(160px, calc(100dvh - 172px));
 	margin: 0;
 	padding: 0;
 	overflow-y: auto;
